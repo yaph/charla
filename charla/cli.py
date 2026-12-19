@@ -28,7 +28,7 @@ def main(args=None) -> None:
         '--think',
         type=str,
         choices=['true', 'false', 'low', 'medium', 'high'],
-        help='Enable thinking for Ollama models that support it.',
+        help='Reserved for provider-specific thinking settings (not yet supported).',
     )
     parser.add_argument('--version', action='version', version=f'%(prog)s {__version__}')
     parser.set_defaults(**user_settings, func=chat.run)

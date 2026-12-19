@@ -3,14 +3,14 @@
 [![PyPI - Version](https://img.shields.io/pypi/v/charla.svg)](https://pypi.org/project/charla)
 [![PyPI - Python Version](https://img.shields.io/pypi/pyversions/charla.svg)](https://pypi.org/project/charla)
 
-**Charla** is a terminal based application for chatting with language models. Charla integrates with Ollama for exchanging messages with model services.
+**Charla** is a terminal based application for chatting with language models. Charla uses Pydantic AI for exchanging messages with model services.
 
 ![preview](https://geeksta.net/img/tools/charla-chat-demo.gif)
 
 ## Features
 
 * Terminal-based chat system that supports context aware conversations with language models.
-* Support for local and cloud models via Ollama.
+* Support for Ollama, OpenAI, Anthropic and Google Gemini.
 * Chat messages are automatically saved during and at the end of chat sessions.
 * Saved chat sessions can be continued.
 * Prompt history is saved and previously entered prompts are auto-suggested.
@@ -22,7 +22,7 @@
 
 ## Installation
 
-To use Charla with models on your computer, you need a running installation of the [Ollama server](https://ollama.com/download) and at least one supported language model must be installed.
+Charla requires Python 3.11 or newer. To use Charla with models on your computer, you need a running installation of the [Ollama server](https://ollama.com/download) and at least one supported language model must be installed.
 
 Install Charla using `pipx`:
 
@@ -45,6 +45,21 @@ To use Ollama cloud models, you need to run them once with the `ollama` command 
 ollama run gpt-oss:cloud
 charla -m gpt-oss:cloud
 ```
+
+For hosted models, set the corresponding API key in your environment and select a provider:
+
+```console
+export OPENAI_API_KEY=...
+charla --provider openai --model gpt-4o-mini
+export ANTHROPIC_API_KEY=...
+charla --provider anthropic --model claude-sonnet-4-5
+export GEMINI_API_KEY=...
+charla --provider google-gla --model gemini-2.5-flash
+```
+
+Ollama uses its OpenAI-compatible endpoint through Pydantic AI. Set
+`OLLAMA_BASE_URL` to override the endpoint (including the `/v1` suffix).
+The previous `--think` option is temporarily unsupported.
 
 You can set a default model in your user settings file.
 
@@ -112,7 +127,7 @@ options:
   --system-prompt SYSTEM_PROMPT, -sp SYSTEM_PROMPT
                         File that contains system prompt to use.
   --think {true,false,low,medium,high}
-                        Enable thinking for Ollama models that support it.
+                        Reserved for provider-specific thinking settings (not yet supported).
   --version             show program's version number and exit
 
 ```

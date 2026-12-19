@@ -7,7 +7,7 @@ name = "charla"
 dynamic = ["version"]
 description = 'A terminal based chat application that works with language models.'
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "MIT"
 keywords = [
   'chat-client',
@@ -25,14 +25,13 @@ authors = [
 classifiers = [
   "Development Status :: 4 - Beta",
   "Programming Language :: Python",
-  "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: Implementation :: CPython",
   "Programming Language :: Python :: Implementation :: PyPy",
 ]
 dependencies = [
-  "ollama>=0.6",
+  "pydantic-ai-slim[openai,anthropic,google]>=1,<2",
   "html2text",
   "httpx",
   "markdown",

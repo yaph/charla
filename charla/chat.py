@@ -118,13 +118,18 @@ def run(argv: argparse.Namespace) -> None:
     if not (argv.model and argv.provider):
         sys.exit('Error: model or provider are not specified.')
 
-    # Determine which Client class to import.
-    if argv.provider == 'ollama':
-        from charla.client.ollama import OllamaClient as ApiClient  # noqa: PLC0415
+    from charla.client.pydantic import PydanticAIClient  # noqa: PLC0415
 
-    # Start model API client before chat REPL in case of model errors.
-    api_client = ApiClient(argv.model, system=system_prompt, message_limit=argv.message_limit, think=argv.think)
-    api_client.set_info()
+    try:
+        api_client = PydanticAIClient(
+            argv.model,
+            provider=argv.provider,
+            system=system_prompt,
+            message_limit=argv.message_limit,
+            think=argv.think,
+        )
+    except client.ClientError as err:
+        sys.exit(f'Error: {err}')
 
     # Prompt history used for auto completion.
     history = Path(argv.prompt_history)
