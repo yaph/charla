@@ -15,6 +15,8 @@ from prompt_toolkit.history import FileHistory
 from prompt_toolkit.key_binding import KeyBindings
 
 from charla import client, config, ui
+from charla.client.pydantic import PydanticAIClient
+from charla.history import decode_history
 
 
 def get_chat_path(argv: argparse.Namespace) -> Path:
@@ -118,8 +120,6 @@ def run(argv: argparse.Namespace) -> None:
     if not (argv.model and argv.provider):
         sys.exit('Error: model or provider are not specified.')
 
-    from charla.client.pydantic import PydanticAIClient  # noqa: PLC0415
-
     try:
         api_client = PydanticAIClient(
             argv.model,
@@ -140,9 +140,12 @@ def run(argv: argparse.Namespace) -> None:
 
     # Output and set chat history.
     if previous_chat:
+        try:
+            api_client.restore(previous_chat)
+        except (ValueError, KeyError, TypeError) as err:
+            sys.exit(f'Error: Invalid chat file: {err}')
         for msg in previous_chat['messages']:
             ui.print_message(role=msg['role'], text=msg['text'])
-            api_client.add_message(role=msg['role'], text=msg['text'])
         print()
     # Print system prompt for new chats if set.
     elif system_prompt:
@@ -203,6 +206,10 @@ def convert(argv: argparse.Namespace) -> None:
     """Convert chat file to markdown."""
 
     data = json.loads(Path(argv.chatfile).read_text())
+    try:
+        decode_history(data)
+    except (ValueError, KeyError, TypeError) as err:
+        sys.exit(f'Error: Invalid chat file: {err}')
     for msg in data['messages']:
         text = msg['text']
         match msg['role']:
@@ -214,15 +221,15 @@ def convert(argv: argparse.Namespace) -> None:
                 print(f'{ui.t_system}\n\n{text}')
 
 
-def save(chat_file: Path, api_client: client.Client) -> None:
+def save(chat_file: Path, api_client: PydanticAIClient) -> None:
     """Save chat as JSON file."""
 
-    chat_file.write_text(
-        json.dumps({'model': api_client.model, 'provider': api_client.provider, 'messages': api_client.message_history})
-    )
+    temporary = chat_file.with_suffix(chat_file.suffix + '.tmp')
+    temporary.write_text(json.dumps(api_client.serialize()), encoding='utf-8')
+    temporary.replace(chat_file)
 
 
-def terminate(chat_file: Path, api_client: client.Client) -> None:
+def terminate(chat_file: Path, api_client: PydanticAIClient) -> None:
     """Save chat if there is at least one response and exit program."""
 
     if any(m['role'] == 'assistant' for m in api_client.message_history):

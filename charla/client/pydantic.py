@@ -1,8 +1,13 @@
+import os
+
 from pydantic_ai import Agent
 from pydantic_ai.exceptions import AgentRunError, UserError
-from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, TextPart, UserPromptPart
+from pydantic_ai.messages import ModelMessage
+from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.providers.ollama import OllamaProvider
 
 from charla.client import Client, ClientError
+from charla.history import decode_history, encode_history, FORMAT_VERSION, legacy_history, limit_history
 
 
 class PydanticAIClient(Client):
@@ -11,12 +16,22 @@ class PydanticAIClient(Client):
     def __init__(self, model: str, *, provider: str, **kwargs):
         super().__init__(model, **kwargs)
         self.provider = provider
+        self.native_history: list[ModelMessage] = []
+        self.message_limit = kwargs.get('message_limit')
         if self.think is not None:
             raise ClientError('--think is not supported by the new model backend yet.')
         if system := kwargs.get('system'):
             self.add_message(role='system', text=system)
         try:
-            self.agent = Agent(f'{provider}:{model}')
+            if provider == 'ollama':
+                self.agent = Agent(OpenAIChatModel(
+                    model,
+                    provider=OllamaProvider(
+                        base_url=os.getenv('OLLAMA_BASE_URL', 'http://127.0.0.1:11434/v1'),
+                    ),
+                ))
+            else:
+                self.agent = Agent(f'{provider}:{model}')
         except (UserError, ValueError, ImportError) as err:
             raise ClientError(str(err)) from err
 
@@ -24,17 +39,27 @@ class PydanticAIClient(Client):
         if role == 'system':
             self.system = text
         else:
-            self.context.append({'role': role, 'content': text})
+            self.native_history.extend(legacy_history([{'role': role, 'text': text}]))
 
     def model_history(self) -> list[ModelMessage]:
-        """Convert the bounded text transcript to Pydantic AI messages."""
-        history: list[ModelMessage] = []
-        for message in self.context:
-            if message['role'] == 'user':
-                history.append(ModelRequest(parts=[UserPromptPart(message['content'])]))
-            elif message['role'] == 'assistant':
-                history.append(ModelResponse(parts=[TextPart(message['content'])]))
-        return history
+        return limit_history(self.native_history, self.message_limit)
+
+    def restore(self, data: dict) -> None:
+        self.native_history = decode_history(data)
+        self.message_history = list(data['messages'])
+        self.system = next(
+            (message['text'] for message in reversed(self.message_history) if message['role'] == 'system'),
+            '',
+        )
+
+    def serialize(self) -> dict:
+        return {
+            'version': FORMAT_VERSION,
+            'model': self.model,
+            'provider': self.provider,
+            'messages': self.message_history,
+            'model_messages': encode_history(self.native_history),
+        }
 
     def generate(self, prompt: str) -> str:
         try:
@@ -47,6 +72,9 @@ class PydanticAIClient(Client):
             raise ClientError(str(err)) from err
 
         text = result.output.strip()
-        self.add_message(role='user', text=prompt)
-        self.add_message(role='assistant', text=text)
+        self.native_history.extend(result.new_messages())
+        self.message_history.extend([
+            {'role': 'user', 'text': prompt},
+            {'role': 'assistant', 'text': text},
+        ])
         return text

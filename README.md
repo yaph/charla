@@ -59,9 +59,19 @@ charla --provider google-gla --model gemini-2.5-flash
 
 Ollama uses its OpenAI-compatible endpoint through Pydantic AI. Set
 `OLLAMA_BASE_URL` to override the endpoint (including the `/v1` suffix).
+The default endpoint is `http://127.0.0.1:11434/v1`.
 The previous `--think` option is temporarily unsupported.
 
 You can set a default model in your user settings file.
+
+## Chat storage
+
+New chat files use format version 2, retaining the readable text transcript
+in `messages` and the complete Pydantic AI history in `model_messages`.
+Existing unversioned chat files can still be continued and converted to
+Markdown. They are upgraded when saved. The context limit applies to native
+messages, retaining complete user turns even when the newest turn exceeds
+the limit. A limit of zero disables history in model requests.
 
 ## Settings
 
