@@ -27,8 +27,8 @@ from pygments.util import ClassNotFound
 from charla import ui
 from charla.attachments import load_attachment
 from charla.models import discover_models
-from charla.sessions import list_sessions
 from charla.render import clip_fragments, code_blocks, render_markdown, wrap_prose
+from charla.sessions import list_sessions
 
 MAX_TOOL_PREVIEW = 1000
 
@@ -325,7 +325,10 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             response.update(api_client.message_history[-1])
             location = ''
             usage = response.get('usage', {})
-            status = f'{usage.get("input_tokens", 0)} input / {usage.get("output_tokens", 0)} output tokens | {usage.get("seconds", 0)}s'
+            status = (
+                f'{usage.get("input_tokens", 0)} input / {usage.get("output_tokens", 0)} output tokens'
+                f' | {usage.get("seconds", 0)}s'
+            )
             save(chat_file, api_client)
         except asyncio.CancelledError:
             del messages[initial_length:]

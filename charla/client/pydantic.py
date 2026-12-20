@@ -1,7 +1,7 @@
 import asyncio
 import os
-from time import monotonic
 from collections.abc import AsyncIterable, Awaitable, Callable
+from time import monotonic
 from typing import Any
 
 import httpx
