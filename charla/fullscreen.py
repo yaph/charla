@@ -98,7 +98,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     task = None
 
     prompt = TextArea(
-        multiline=Condition(lambda: multiline and not opening),
+        multiline=True,
         height=Dimension(min=1, max=6, preferred=3),
         history=FileHistory(argv.prompt_history),
         auto_suggest=AutoSuggestFromHistory(),
@@ -177,7 +177,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         status = 'Preparing prompt'
         task = app.create_background_task(submit(text, location))
 
-    @bindings.add('enter', filter=Condition(lambda: not multiline or opening))
+    @bindings.add('enter', filter=Condition(lambda: not multiline or opening), eager=True)
     @bindings.add('escape', 'enter')
     def send(_event):
         accept()
