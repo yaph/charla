@@ -62,6 +62,7 @@ class Conversation(UIControl):
         self.raw = False
         self.horizontal = 0
         self.query = ''
+        self.tool_activity: list[str] = []
 
     def rows(self):
         rows = []
@@ -71,6 +72,9 @@ class Conversation(UIControl):
             role = message['role']
             label = {'user': 'PROMPT', 'assistant': 'RESPONSE', 'system': 'SYSTEM PROMPT'}.get(role, role)
             rows.append([('class:role', label + ':')])
+            if role == 'assistant' and message is self.messages[-1]:
+                for activity in self.tool_activity:
+                    rows.extend([[('class:tool', line)] for line in wrap_text(activity, self.width)])
             live = self.streaming and message is self.messages[-1]
             if role in ('assistant', 'system') and not self.raw and not live:
                 rendered = wrap_prose(render_markdown(message['text']), self.width, wrap_code=False)
@@ -190,6 +194,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     async def submit(text, source):
         nonlocal status, location, task
         initial_length = len(messages)
+        conversation.tool_activity.clear()
         try:
             attachment = None
             name = ''
@@ -215,9 +220,18 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
                 response['text'] += value
                 app.invalidate()
 
+            def tool_event(kind, detail):
+                nonlocal status
+                # Keep the live preview bounded; full results remain in native history.
+                preview = detail[:1000] + ('…' if len(detail) > 1000 else '')
+                conversation.tool_activity.append(f'Tool {kind}: {preview}')
+                status = 'Running tool' if kind == 'call' else 'Waiting for model'
+                app.invalidate()
+
             response['text'] = await api_client.generate_async(
                 text, on_chunk=chunk if argv.stream else None,
                 attachment=attachment, attachment_name=name,
+                on_tool=tool_event if api_client.tools else None,
             )
             location = ''
             status = 'Ready'
@@ -235,6 +249,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             status = f'Error: {err}'
         finally:
             conversation.streaming = False
+            conversation.tool_activity.clear()
             task = None
             app.invalidate()
 
@@ -443,6 +458,6 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         mouse_support=True,
         include_default_pygments_style=False,
         clipboard=InMemoryClipboard(),
-        style=merge_styles([syntax_style, Style.from_dict({'role': 'bold ansigreen', 'status': 'reverse', 'separator': 'ansigray', 'code': 'ansicyan', 'heading': 'ansigreen', 'link': 'ansiblue', 'quote': 'italic ansigray'})]),
+        style=merge_styles([syntax_style, Style.from_dict({'role': 'bold ansigreen', 'tool': 'ansicyan', 'status': 'reverse', 'separator': 'ansigray', 'code': 'ansicyan', 'heading': 'ansigreen', 'link': 'ansiblue', 'quote': 'italic ansigray'})]),
     )
     await app.run_async()

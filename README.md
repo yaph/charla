@@ -110,8 +110,8 @@ This is a path restriction, not an operating-system sandbox. Tools are
 read-only and execute automatically when enabled; interactive approval is
 not implemented yet. Tool results are saved in native chat history.
 Use settings keys `tools` (list of names) and `tool_root`, or
-`--no-tools` to override configured tools. Tool-enabled runs currently
-buffer the final response even with --stream. Runs are limited to 10
+`--no-tools` to override configured tools. Tool calls and bounded result previews appear during generation.
+Tool-enabled runs support streaming with `--stream`. Runs are limited to 10
 model requests and 20 tool calls. Model support for tool calling is required.
 
 ## Attachments

@@ -1,9 +1,13 @@
 import os
-from collections.abc import Callable
+from collections.abc import AsyncIterable, Callable
+from typing import Any
 
-from pydantic_ai import Agent, BinaryContent
+from pydantic_ai import Agent, BinaryContent, RunContext
 from pydantic_ai.exceptions import AgentRunError, UserError
-from pydantic_ai.messages import ModelMessage, UserContent
+from pydantic_ai.messages import (
+    AgentStreamEvent, FunctionToolCallEvent, FunctionToolResultEvent,
+    ModelMessage, UserContent,
+)
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.ollama import OllamaProvider
 
@@ -61,22 +65,34 @@ class PydanticAIClient:
     async def generate_async(
         self, prompt: str, *, on_chunk: Callable[[str], None] | None = None,
         attachment: BinaryContent | None = None, attachment_name: str = '',
+        on_tool: Callable[[str, str], None] | None = None,
     ) -> str:
         user_prompt: str | list[UserContent] = [prompt, attachment] if attachment is not None else prompt
         history = self.model_history()
         instructions = self.system or None
         limits = UsageLimits(request_limit=10, tool_calls_limit=20) if self.tools else None
+        async def handle_events(
+            ctx: RunContext[Any], events: AsyncIterable[AgentStreamEvent],
+        ) -> None:
+            async for event in events:
+                if on_tool is None:
+                    continue
+                if isinstance(event, FunctionToolCallEvent):
+                    on_tool('call', f'{event.part.tool_name}({event.part.args_as_json_str()})')
+                elif isinstance(event, FunctionToolResultEvent):
+                    on_tool('result', f'{event.result.tool_name}: {event.result.content}')
+
         try:
-            if on_chunk is None or self.tools:
+            if on_chunk is None:
                 run_result = await self.agent.run(
                     user_prompt, message_history=history, instructions=instructions, usage_limits=limits,
+                    event_stream_handler=handle_events if on_tool is not None else None,
                 )
                 text, messages = run_result.output, run_result.new_messages()
-                if on_chunk is not None:
-                    on_chunk(text)
             else:
                 async with self.agent.run_stream(
                     user_prompt, message_history=history, instructions=instructions, usage_limits=limits,
+                    event_stream_handler=handle_events if on_tool is not None else None,
                 ) as stream_result:
                     text = ''
                     async for current in stream_result.stream_text(debounce_by=None):
