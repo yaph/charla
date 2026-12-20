@@ -15,6 +15,7 @@ from prompt_toolkit.history import FileHistory
 from prompt_toolkit.key_binding import KeyBindings
 
 from charla import client, config, ui
+from charla.attachments import load_attachment
 from charla.client.pydantic import PydanticAIClient
 from charla.history import decode_history
 
@@ -52,7 +53,7 @@ def get_content(location: str) -> str:
     else:
         try:
             content = Path(location).expanduser().read_text()
-        except (FileNotFoundError, PermissionError) as err:
+        except (OSError, UnicodeError) as err:
             print(f'Enter name of an existing file.\n{err}\n')
 
     return content
@@ -165,12 +166,19 @@ def run(argv: argparse.Namespace) -> None:
                 session.completer = None
                 continue
 
-            # Read content from location and append it to user message.
+            # Attach binary media or append ordinary text as before.
+            attachment = None
+            attachment_name = ''
             if open_location:
-                if content := get_content(open_location):
+                try:
+                    attachment = load_attachment(open_location)
+                except (OSError, ValueError) as err:
+                    ui.print_error(str(err))
+                    continue
+                if attachment is not None:
+                    attachment_name = Path(open_location).name
+                elif content := get_content(open_location):
                     user_input = user_input.strip() + '\n\n' + content
-                    open_location = ''
-                    session.bottom_toolbar = None
                 else:
                     continue
 
@@ -179,11 +187,15 @@ def run(argv: argparse.Namespace) -> None:
             try:
                 if argv.stream:
                     try:
-                        response = api_client.generate_stream(user_input, ui.print_chunk)
+                        response = api_client.generate_stream(
+                            user_input, ui.print_chunk, attachment=attachment, attachment_name=attachment_name,
+                        )
                     finally:
                         print()
                 else:
-                    response = api_client.generate(user_input)
+                    response = api_client.generate(
+                        user_input, attachment=attachment, attachment_name=attachment_name,
+                    )
             except client.ClientError as err:
                 ui.print_error(str(err))
                 if err.label == 'service':
@@ -193,6 +205,8 @@ def run(argv: argparse.Namespace) -> None:
                 ui.print_error(str(err))
                 terminate(chat_file, api_client)
 
+            open_location = ''
+            session.bottom_toolbar = None
             if not argv.stream:
                 try:
                     ui.print_md(response)

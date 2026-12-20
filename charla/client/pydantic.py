@@ -2,7 +2,7 @@ import asyncio
 import os
 from collections.abc import Callable
 
-from pydantic_ai import Agent
+from pydantic_ai import Agent, BinaryContent
 from pydantic_ai.exceptions import AgentRunError, UserError
 from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models.openai import OpenAIChatModel
@@ -63,19 +63,22 @@ class PydanticAIClient(Client):
             'model_messages': encode_history(self.native_history),
         }
 
-    def generate(self, prompt: str) -> str:
+    def generate(self, prompt: str, *, attachment: BinaryContent | None = None, attachment_name: str = '') -> str:
         try:
             result = self.agent.run_sync(
-                prompt,
+                [prompt, attachment] if attachment is not None else prompt,
                 message_history=self.model_history(),
                 instructions=self.system or None,
             )
         except (AgentRunError, UserError) as err:
             raise ClientError(str(err)) from err
 
-        return self.record_response(prompt, result.output, result.new_messages())
+        return self.record_response(self.transcript_prompt(prompt, attachment_name), result.output, result.new_messages())
 
-    def generate_stream(self, prompt: str, on_chunk: Callable[[str], None]) -> str:
+    def generate_stream(
+        self, prompt: str, on_chunk: Callable[[str], None], *,
+        attachment: BinaryContent | None = None, attachment_name: str = '',
+    ) -> str:
         """Stream text and commit history only after successful completion."""
         async def run() -> tuple[str, list[ModelMessage]]:
             async with self.agent.run_stream(
@@ -99,7 +102,11 @@ class PydanticAIClient(Client):
             text, messages = loop.run_until_complete(run())
         except (AgentRunError, UserError) as err:
             raise ClientError(str(err)) from err
-        return self.record_response(prompt, text, messages)
+        return self.record_response(self.transcript_prompt(prompt, attachment_name), text, messages)
+
+    @staticmethod
+    def transcript_prompt(prompt: str, attachment_name: str) -> str:
+        return f'{prompt}\n\n[Attachment: {attachment_name}]' if attachment_name else prompt
 
     def record_response(self, prompt: str, output: str, messages: list[ModelMessage]) -> str:
         text = output.strip()

@@ -64,6 +64,19 @@ The previous `--think` option is temporarily unsupported.
 
 You can set a default model in your user settings file.
 
+## Attachments
+
+Press Ctrl+O, enter a local file path, then enter your prompt. JPEG, PNG,
+WebP, GIF and PDF files are sent as native binary attachments to models
+that support the respective media type. Other local files and web pages
+continue to be appended as text. Remote images are not supported yet.
+
+One attachment per prompt is supported, with a 20 MiB local size limit.
+Provider-specific limits may be lower. Binary contents are embedded in
+saved chat history, so chat files can grow and may contain sensitive
+file contents. Attachments are sent to the configured model provider
+and may be resent as part of conversation context.
+
 ## Streaming responses
 
 Use `charla --stream -m gpt-oss` to display text as it arrives.
