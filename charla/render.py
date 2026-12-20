@@ -87,10 +87,10 @@ class MarkdownFragments(HTMLParser):
             try:
                 lexer = get_lexer_by_name(self.language)
             except ClassNotFound:
-                self.fragments.append(('class:code', code))
+                self.fragments.append(('class:code class:literal', code))
             else:
                 self.fragments.extend(
-                    ('class:' + pygments_token_to_classname(token), value)
+                    ('class:literal class:' + pygments_token_to_classname(token), value)
                     for _, token, value in lexer.get_tokens_unprocessed(code)
                 )
         if tag in ('ul', 'ol') and self.lists:
@@ -179,7 +179,7 @@ def wrap_prose(fragments, width, *, wrap_code=True):
     """Prefer word boundaries for prose; keep code and table rows literal."""
     rows = []
     for line in wrap_fragments(fragments, 1000000):
-        if any('class:code' in style or 'class:pygments' in style for style, _ in line):
+        if any('class:literal' in style for style, _ in line):
             rows.extend(wrap_fragments(line, width) if wrap_code else [line])
             continue
         words = []

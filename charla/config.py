@@ -29,8 +29,12 @@ def load_settings(file: Path) -> dict:
     """Load settings from given JSON file and return them as a dict."""
     if file.exists():
         try:
-            return json.loads(file.read_text())
-        except json.decoder.JSONDecodeError as err:
+            data = json.loads(file.read_text(encoding='utf-8'))
+            if not isinstance(data, dict):
+                message = 'Settings must be a JSON object'
+                raise ValueError(message)
+            return data
+        except (OSError, ValueError) as err:
             print(f'Settings could not be read. {err}')
     return {}
 

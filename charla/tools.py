@@ -4,6 +4,7 @@ import ast
 import asyncio
 import math
 import operator
+import os
 import stat
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -80,7 +81,11 @@ def build_tools(names, root=None, approve: Callable[[str, str], Awaitable[bool]]
             if not stat.S_ISREG(target.stat().st_mode):
                 message = 'Not a regular file'
                 raise ModelRetry(message)
-            with target.open('rb') as stream:
+            flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
+            with os.fdopen(os.open(target, flags), 'rb') as stream:
+                if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                    message = 'Not a regular file'
+                    raise ModelRetry(message)
                 data = stream.read(MAX_BYTES + 1)
             if len(data) > MAX_BYTES:
                 message = 'File exceeds 64 KiB'

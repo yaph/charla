@@ -167,7 +167,7 @@ class Conversation(UIControl):
         visible = [
             clip_fragments(
                 row,
-                self.horizontal if any('class:code' in style or 'class:pygments' in style for style, _ in row) else 0,
+                self.horizontal if any('class:literal' in style for style, _ in row) else 0,
                 self.width,
                 self.query,
             )
@@ -525,6 +525,8 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
                 )
                 status = 'Models | Esc: close; Alt+S: select after closing'
         except Exception as err:  # noqa: BLE001 - keep session alive
+            inspecting_tools = False
+            app.layout.focus(prompt)
             status = f'Model discovery failed: {err}'
         finally:
             discovery_task = None
