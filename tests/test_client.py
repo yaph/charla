@@ -1,7 +1,8 @@
 import asyncio
 
 from pydantic_ai import Agent
-from pydantic_ai.messages import ModelResponse, TextPart
+from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
+from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.models.test import TestModel
 
 from charla.client.pydantic import PydanticAIClient
@@ -50,3 +51,25 @@ def test_stream_history(monkeypatch):
     assert client.message_history[-1]['text'] == 'hello world'
     asyncio.run(client.generate_async('again'))
     assert len(client.native_history) == 4
+
+
+def test_tool_execution(monkeypatch):
+    def model(messages, _info):
+        if any(isinstance(part, ToolReturnPart) for part in messages[-1].parts):
+            return ModelResponse(parts=[TextPart('reply')])
+        return ModelResponse(parts=[ToolCallPart('calculate', {'expression': '2+2'})])
+
+    monkeypatch.setattr(
+        'charla.client.pydantic.Agent',
+        lambda _, **kwargs: Agent(FunctionModel(model), **kwargs),
+    )
+    client = PydanticAIClient('example', provider='openai', tools=['calculate'])
+    chunks = []
+    assert asyncio.run(client.generate_async('calculate', on_chunk=chunks.append)) == 'reply'
+    assert ''.join(chunks) == 'reply'
+    assert any(
+        isinstance(part, ToolReturnPart) and part.content == 4.0
+        for message in client.native_history
+        for part in message.parts
+    )
+    assert client.message_history[-1]['tool_activity']

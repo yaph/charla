@@ -112,7 +112,8 @@ read-only. File and directory access requires approval for each call
 Use settings keys `tools` (list of names) and `tool_root`, or
 `--no-tools` to override configured tools. Tool calls and bounded result previews appear during generation and remain
 in the saved conversation. Alt+T toggles their visibility.
-Tool-enabled runs support streaming with `--stream`. Runs are limited to 10
+Tool-enabled runs display live tool activity but buffer the final answer until
+all tool execution completes, even with `--stream`. Runs are limited to 10
 model requests and 20 tool calls. Model support for tool calling is required.
 
 ## Attachments
@@ -219,9 +220,10 @@ their tool names. Each MCP tool call requires Alt+Y approval or Alt+D denial.
 Tool activity is displayed and saved like built-in tool activity.
 
 Use `--no-mcp` to disable configured servers; `--no-tools` disables only
-built-in tools. Approval requests containing control characters or more than
-160 characters of tool name and arguments are denied rather than truncated.
- Only use trusted configuration
+built-in tools. Approval requests display the complete arguments in a scrollable
+read-only pane. Use arrow keys or Page Up/Down to inspect them; Alt+Y allows
+and Alt+D denies the call. Non-printable characters are escaped.
+Only use trusted configuration
 files and servers: starting a local server executes its command before any
 tool approval, and connecting to a remote server sends protocol requests.
 Do not store secrets in shared project configuration.

@@ -110,7 +110,7 @@ class PydanticAIClient:
                     on_tool(kind, preview)
 
         try:
-            if on_chunk is None:
+            if on_chunk is None or self.has_tools:
                 run_result = await self.agent.run(
                     user_prompt,
                     message_history=history,
@@ -119,6 +119,8 @@ class PydanticAIClient:
                     event_stream_handler=handle_events if self.has_tools else None,
                 )
                 text, messages = run_result.output, run_result.new_messages()
+                if on_chunk is not None:
+                    on_chunk(text)
             else:
                 async with self.agent.run_stream(
                     user_prompt,

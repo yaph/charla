@@ -10,6 +10,7 @@ from prompt_toolkit.auto_suggest import AutoSuggestFromHistory
 from prompt_toolkit.clipboard import ClipboardData, InMemoryClipboard
 from prompt_toolkit.completion import PathCompleter
 from prompt_toolkit.data_structures import Point
+from prompt_toolkit.document import Document
 from prompt_toolkit.filters import Condition
 from prompt_toolkit.history import FileHistory
 from prompt_toolkit.key_binding import KeyBindings
@@ -27,7 +28,6 @@ from charla import ui
 from charla.attachments import load_attachment
 from charla.render import clip_fragments, code_blocks, render_markdown, wrap_prose
 
-MAX_APPROVAL_DETAIL = 160
 MAX_TOOL_PREVIEW = 1000
 
 
@@ -195,22 +195,27 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     approval_lock = asyncio.Lock()
     approval: asyncio.Future[bool] | None = None
     approval_text = ''
+    approval_view = TextArea(
+        read_only=True, scrollbar=True, wrap_lines=True, height=Dimension(min=1, preferred=8)
+    )
 
     async def approve_tool(name: str, argument: str) -> bool:
         nonlocal approval, approval_text
         async with approval_lock:
-            # Reject arguments that cannot be safely displayed in the approval panel.
+            # Escape non-printable characters instead of allowing terminal controls.
             detail = f'{name}({argument})'
-            if any(not char.isprintable() for char in detail) or len(detail) > MAX_APPROVAL_DETAIL:
-                return False
+            detail = ''.join(char if char.isprintable() else ascii(char)[1:-1] for char in detail)
             approval = asyncio.get_running_loop().create_future()
-            approval_text = f'Alt+Y: allow | Alt+D: deny\n{detail}'
+            approval_text = 'Tool approval: Alt+Y allow | Alt+D deny | arrows/PgUp/PgDn scroll'
+            approval_view.buffer.set_document(Document(detail, cursor_position=0), bypass_readonly=True)
+            app.layout.focus(approval_view)
             app.invalidate()
             try:
                 return await approval
             finally:
                 approval = None
                 approval_text = ''
+                app.layout.focus(prompt)
                 app.invalidate()
 
     api_client.approve_tool = approve_tool
@@ -315,7 +320,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         else:
             status = 'Copied to system clipboard'
 
-    @bindings.add('c-y', eager=True)
+    @bindings.add('c-y', filter=Condition(lambda: approval is None), eager=True)
     def paste(_event):
         nonlocal status
         try:
@@ -363,8 +368,8 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         status = 'Preparing prompt'
         task = app.create_background_task(submit(text, location))
 
-    @bindings.add('enter', filter=Condition(lambda: not multiline or opening or searching or copying), eager=True)
-    @bindings.add('escape', 'enter')
+    @bindings.add('enter', filter=Condition(lambda: approval is None and (not multiline or opening or searching or copying)), eager=True)
+    @bindings.add('escape', 'enter', filter=Condition(lambda: approval is None))
     def send(_event):
         accept()
 
@@ -381,11 +386,11 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             prompt.buffer.completer = PathCompleter(expanduser=True) if opening else None
             prompt.buffer.reset()
 
-    @bindings.add('pageup')
+    @bindings.add('pageup', filter=Condition(lambda: approval is None))
     def up(_event):
         conversation.scroll(-max(1, conversation.height - 1))
 
-    @bindings.add('pagedown')
+    @bindings.add('pagedown', filter=Condition(lambda: approval is None))
     def down(_event):
         conversation.scroll(max(1, conversation.height - 1))
 
@@ -514,11 +519,11 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             Window(height=1, char='─', style='class:separator'),
             prompt,
             ConditionalContainer(
-                Window(
-                    height=Dimension(min=1, max=6, preferred=3),
-                    content=FormattedTextControl(lambda: approval_text),
-                    wrap_lines=True,
-                    style='class:status',
+                HSplit(
+                    [
+                        Window(height=1, content=FormattedTextControl(lambda: approval_text), style='class:status'),
+                        approval_view,
+                    ]
                 ),
                 filter=Condition(lambda: bool(approval_text)),
             ),
