@@ -374,7 +374,10 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             status = 'Clipboard is empty'
 
     def prompt_mode_available():
-        return not any((opening, searching, copying, selecting_model, selecting_session, inspecting_tools)) and approval is None
+        return (
+            not any((opening, searching, copying, selecting_model, selecting_session, inspecting_tools))
+            and approval is None
+        )
 
     def accept():
         nonlocal \
@@ -494,10 +497,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     @bindings.add('escape', 'j')
     def browse_sessions(_event):
         nonlocal selecting_session, session_choices, draft, status
-        if (
-            task is None
-            and prompt_mode_available()
-        ):
+        if task is None and prompt_mode_available():
             draft = prompt.text
             prompt.buffer.reset()
             selecting_session = True
@@ -507,10 +507,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     @bindings.add('escape', 's')
     def select_model(_event):
         nonlocal selecting_model, draft
-        if (
-            task is None
-            and prompt_mode_available()
-        ):
+        if task is None and prompt_mode_available():
             draft = prompt.text
             prompt.buffer.reset()
             selecting_model = True
@@ -688,11 +685,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     @bindings.add('escape', 'i')
     def show_tool_inspector(_event):
         nonlocal inspecting_tools, discovery_task, status
-        if (
-            task is None
-            and (discovery_task is None or discovery_task.done())
-            and prompt_mode_available()
-        ):
+        if task is None and (discovery_task is None or discovery_task.done()) and prompt_mode_available():
             inspecting_tools = True
             status = 'Discovering tools'
             approval_view.buffer.set_document(Document('Discovering tools…'), bypass_readonly=True)
