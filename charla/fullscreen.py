@@ -204,7 +204,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         height=Dimension(min=1, max=6, preferred=3),
         history=FileHistory(argv.prompt_history),
         auto_suggest=AutoSuggestFromHistory(),
-        prompt=lambda: 'SEARCH: ' if searching else ('COPY BLOCK NUMBER: ' if copying else (ui.t_open if opening else (ui.t_prompt_ml if multiline else ui.t_prompt))),
+        prompt=lambda: 'SEARCH: ' if searching else ('COPY BLOCK NUMBER: ' if copying else ('ATTACH FILE/URL: ' if opening else (ui.t_prompt_ml if multiline else ui.t_prompt))),
         wrap_lines=True,
     )
     bindings = KeyBindings()
@@ -487,7 +487,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         ),
         Window(height=1, content=FormattedTextControl(status_text), style='class:status'),
         Window(height=1, content=FormattedTextControl(
-            'PgUp/Dn: page | Alt+/: search | Alt+N/P: match | Alt+[/]: pan | Alt+C/B: copy | Alt+R: raw | Alt+T: tools'
+            'Ctrl+O: attach file/URL | PgUp/Dn: page | Alt+/: search | Alt+N/P: match | Alt+[/]: pan | Alt+C/B: copy | Alt+R: raw | Alt+T: tools'
         )),
     ])
     try:
