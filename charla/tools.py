@@ -68,6 +68,9 @@ def build_tools(names, root=None, approve: Callable[[str, str], Awaitable[bool]]
         raise ValueError(message)
 
     def resolve(path):
+        if Path(path).is_absolute():
+            message = 'Use a path relative to the tool root'
+            raise ValueError(message)
         target = (base / path).resolve(strict=True)
         if not target.is_relative_to(base):
             message = 'Path outside tool root'
@@ -108,11 +111,18 @@ def build_tools(names, root=None, approve: Callable[[str, str], Awaitable[bool]]
             raise ModelRetry(str(err)) from err
 
     async def approved_read_file(path: str) -> str:
-        """Read a UTF-8 text file relative to the configured tool root."""
-        if approve is None or not await approve('read_file', path):
+        """Return complete UTF-8 file contents (maximum 64 KiB); use a path relative to the tool root."""
+        if approve is None:
             message = 'File access denied by user.'
             raise ModelRetry(message)
-        return await asyncio.to_thread(read_file, path)
+        try:
+            target = resolve(path)
+        except (OSError, ValueError, RuntimeError) as err:
+            raise ModelRetry(str(err)) from err
+        if not await approve('read_file', str(target)):
+            message = 'File access denied by user.'
+            raise ModelRetry(message)
+        return await asyncio.to_thread(read_file, str(target.relative_to(base)))
 
     async def approved_list_directory(path: str = '.') -> list[str]:
         """List entries relative to the configured tool root."""

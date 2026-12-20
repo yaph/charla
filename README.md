@@ -246,3 +246,8 @@ prompt, or a session number to resume it. Ctrl+C cancels the selection.
 In the session browser, type `delete NUMBER` and then `DELETE` to confirm removal of a saved conversation.
 The active session cannot be deleted. Completed responses store input/output
 token counts and elapsed seconds; the latest counts appear in the status bar.
+
+The separate last-run usage line reports total input/output tokens across model
+requests, including tool exchanges. Elapsed time includes tool approval waits.
+File reads require relative paths; approvals display the resolved absolute path.
+Tool activity previews are truncated, not the actual file contents sent to the model.

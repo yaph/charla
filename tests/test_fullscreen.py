@@ -41,3 +41,12 @@ def test_tool_activity_visibility():
     pane.show_tools = False
     assert 'Tool result: 4' not in displayed()
     assert 'reply' in displayed()
+
+
+def test_usage_display():
+    from charla.fullscreen import format_usage  # noqa: PLC0415
+
+    assert format_usage({'input_tokens': 123, 'output_tokens': 45, 'seconds': 1.5}) == (
+        'Last run: 123 in / 45 out tokens | 1.50s elapsed'
+    )
+    assert '— in / — out' in format_usage({})

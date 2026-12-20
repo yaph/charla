@@ -33,6 +33,15 @@ from charla.sessions import list_sessions
 MAX_TOOL_PREVIEW = 1000
 
 
+def format_usage(usage: dict) -> str:
+    """Format the last completed run, independently of transient status."""
+    input_tokens = usage.get('input_tokens')
+    output_tokens = usage.get('output_tokens')
+    elapsed = usage.get('seconds')
+    duration = f'{elapsed:.2f}s' if elapsed is not None else '—'
+    return f'Last run: {input_tokens if input_tokens is not None else "—"} in / {output_tokens if output_tokens is not None else "—"} out tokens | {duration} elapsed'
+
+
 def wrap_text(text: str, width: int) -> list[str]:
     """Wrap by terminal cell width, preserving whitespace and explicit lines."""
     width = max(1, width)
@@ -272,6 +281,12 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         if suggestion is not None:
             prompt.buffer.insert_text(suggestion.text)
 
+    def usage_text():
+        usage = next((message['usage'] for message in reversed(messages) if 'usage' in message), None)
+        if usage is None:
+            return 'Tokens: —'
+        return format_usage(usage)
+
     def status_text():
         attachment = f' | Attachment: {location}' if location else ''
         return f'{api_client.provider}:{api_client.model} | {status or "Ready"}{attachment} | Follow: {"on" if conversation.follow else "off"} | {"Raw" if conversation.raw else "Markdown"}'
@@ -327,11 +342,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             )
             response.update(api_client.message_history[-1])
             location = ''
-            usage = response.get('usage', {})
-            status = (
-                f'{usage.get("input_tokens", 0)} input / {usage.get("output_tokens", 0)} output tokens'
-                f' | {usage.get("seconds", 0)}s'
-            )
+            status = 'Ready'
             save(chat_file, api_client)
         except asyncio.CancelledError:
             del messages[initial_length:]
@@ -765,6 +776,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
                 filter=Condition(lambda: bool(approval_text) or inspecting_tools or selecting_session),
             ),
             Window(height=1, content=FormattedTextControl(status_text), style='class:status'),
+            Window(height=1, content=FormattedTextControl(usage_text), style='class:status'),
             Window(
                 height=1,
                 content=FormattedTextControl(
