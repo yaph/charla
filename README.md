@@ -69,7 +69,7 @@ Charla uses a full-screen interface. New responses are anchored
 at their beginning instead of scrolling automatically as they grow.
 Use Page Up / Page Down to scroll, Alt+Up / Alt+Down for single lines,
 and Alt+F to toggle automatic following. Ctrl+C cancels generation or
-exits when idle. Ctrl+D exits when idle. Ctrl+O attaches a file and
+exits when idle. Ctrl+D exits when idle. Ctrl+O attaches a file or URL and
 Alt+M toggles multiline input (Alt+Enter submits).
 
 Completed responses and system prompts are rendered as Markdown, with
@@ -117,12 +117,14 @@ model requests and 20 tool calls. Model support for tool calling is required.
 
 ## Attachments
 
-Press Ctrl+O, enter a local file path, then enter your prompt. JPEG, PNG,
+Press Ctrl+O, enter a local file path or URL, then enter your prompt.
+Manual attachments do not require tool approval: selecting the source is
+an explicit user action. They do not use the model tool root. JPEG, PNG,
 WebP, GIF and PDF files are sent as native binary attachments to models
 that support the respective media type. Other local files and web pages
 continue to be appended as text. Remote images are not supported yet.
 
-One attachment per prompt is supported, with a 20 MiB local size limit.
+One attachment per prompt is supported, with a 20 MiB limit for binary attachments.
 Provider-specific limits may be lower. Binary contents are embedded in
 saved chat history, so chat files can grow and may contain sensitive
 file contents. Attachments are sent to the configured model provider
@@ -133,7 +135,7 @@ and may be resent as part of conversation context.
 Use `charla --stream -m gpt-oss` to display text as it arrives.
 Set `"stream": true` in your settings to enable streaming by default,
 or use `--no-stream` to override it. Streaming displays plain text;
-the default non-streaming mode retains Markdown rendering. Only completed
+completed responses are rendered as Markdown in both modes. Only completed
 responses are saved to chat history.
 
 ## Chat storage
@@ -216,7 +218,10 @@ Local servers use stdio; remote servers use Streamable HTTP. Optional
 their tool names. Each MCP tool call requires Alt+Y approval or Alt+D denial.
 Tool activity is displayed and saved like built-in tool activity.
 
-Use `--no-mcp` to disable configured servers. Only use trusted configuration
+Use `--no-mcp` to disable configured servers; `--no-tools` disables only
+built-in tools. Approval requests containing control characters or more than
+160 characters of tool name and arguments are denied rather than truncated.
+ Only use trusted configuration
 files and servers: starting a local server executes its command before any
 tool approval, and connecting to a remote server sends protocol requests.
 Do not store secrets in shared project configuration.

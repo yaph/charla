@@ -2,12 +2,12 @@ name: test
 
 on:
   push:
-    branches: [main]
+    branches: [main, pydanticai]
   pull_request:
-    branches: [main]
+    branches: [main, pydanticai]
 
 concurrency:
-  group: test-${{ github.head_ref }}
+  group: test-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -22,13 +22,13 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        python-version: ['3.10', '3.11', '3.12']
+        python-version: ['3.11', '3.12', '3.13', '3.14']
 
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v4
 
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v4
+      uses: actions/setup-python@v5
       with:
         python-version: ${{ matrix.python-version }}
 
@@ -37,6 +37,9 @@ jobs:
 
     - name: Run static analysis
       run: hatch fmt --linter
+
+    - name: Run type checks
+      run: hatch run charla-dev:type_check
 
     - name: Run tests
       run: hatch test --python ${{ matrix.python-version }} --cover --randomize --parallel --retries 2 --retry-delay 1

@@ -187,8 +187,12 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     async def approve_tool(name: str, argument: str) -> bool:
         nonlocal approval, approval_text
         async with approval_lock:
+            # Reject arguments that cannot be safely displayed in the approval panel.
+            detail = f'{name}({argument})'
+            if any(not char.isprintable() for char in detail) or len(detail) > 160:
+                return False
             approval = asyncio.get_running_loop().create_future()
-            approval_text = f'Allow {name}({argument})? Alt+Y: allow | Alt+D: deny'
+            approval_text = f'Alt+Y: allow | Alt+D: deny\n{detail}'
             app.invalidate()
             try:
                 return await approval
@@ -463,7 +467,9 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     @bindings.add('c-c')
     def cancel(event):
         nonlocal searching, copying
-        if searching or copying:
+        if approval is not None and task is not None:
+            task.cancel()
+        elif searching or copying:
             searching = copying = False
             prompt.buffer.reset()
             prompt.text = draft
@@ -504,4 +510,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         clipboard=InMemoryClipboard(),
         style=merge_styles([syntax_style, Style.from_dict({'role': 'bold ansigreen', 'tool': 'ansicyan', 'status': 'reverse', 'separator': 'ansigray', 'code': 'ansicyan', 'heading': 'ansigreen', 'link': 'ansiblue', 'quote': 'italic ansigray'})]),
     )
-    await app.run_async()
+    try:
+        await app.run_async()
+    finally:
+        api_client.approve_tool = None

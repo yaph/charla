@@ -1,6 +1,7 @@
 """Configured MCP servers with explicit per-call approval."""
 
 import json
+from urllib.parse import urlsplit
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -30,6 +31,28 @@ def build_mcp_servers(
             raise ValueError(f'Invalid MCP server configuration: {name}')
         if ('command' in spec) == ('url' in spec):
             raise ValueError(f'MCP server {name} requires exactly one of command or url')
+        allowed = {'command', 'args', 'env'} if 'command' in spec else {'url', 'headers'}
+        if set(spec) - allowed:
+            raise ValueError(f'Unknown MCP configuration fields for {name}')
+        for field in ('env', 'headers'):
+            if field in spec and (
+                not isinstance(spec[field], dict)
+                or not all(isinstance(k, str) and isinstance(v, str) for k, v in spec[field].items())
+            ):
+                raise ValueError(f'MCP {name}: {field} must map strings to strings')
+        if 'command' in spec:
+            if not isinstance(spec['command'], str) or not spec['command'].strip():
+                raise ValueError(f'MCP {name}: command must be a nonempty string')
+            args = spec.get('args', [])
+            if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
+                raise ValueError(f'MCP {name}: args must be a list of strings')
+        else:
+            url = spec['url']
+            if not isinstance(url, str):
+                raise ValueError(f'MCP {name}: url must be a string')
+            parsed = urlsplit(url)
+            if parsed.scheme not in ('http', 'https') or not parsed.hostname:
+                raise ValueError(f'MCP {name}: expected an HTTP(S) URL')
         handler = approval_handler(name)
         if 'command' in spec:
             servers.append(MCPServerStdio(
