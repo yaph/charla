@@ -17,6 +17,7 @@ default_settings: dict = {
     'prompt_history': user_cache_dir(appname=NAME) + '/prompt-history.txt',
     'provider': PROVIDER_NAMES[0],
     'stream': False,
+    'syntax_theme': 'default',
     'system_prompt': '',
     'think': None,
 }

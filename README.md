@@ -75,7 +75,14 @@ Alt+M toggles multiline input (Alt+Enter submits).
 
 Completed responses and system prompts are rendered as Markdown, with
 Pygments syntax highlighting for labeled code fences, aligned tables and
-word-aware prose wrapping. Wide tables and code lines wrap at terminal width. Streaming
+word-aware prose wrapping. Wide tables and code lines scroll horizontally with Alt+[ and Alt+].
+Alt+/ searches visible conversation text; Alt+N/P finds next/previous matches.
+Alt+C copies the message at the top of the viewport, and Alt+B selects a
+numbered fenced code block from that message. Copy uses the application
+clipboard (Ctrl+Y pastes into the prompt), not the system clipboard.
+Alt+R preserves the approximate position within the current message.
+Set the highlighting theme with `--syntax-theme monokai` or the
+`syntax_theme` setting. Unknown themes fall back to default. Streaming
 text remains literal until generation finishes. Alt+R toggles raw Markdown.
 Mouse wheel scrolls the conversation; Alt+Left/Right jumps between messages,
 and Alt+Home/End jumps to the beginning/end. Use Shift with mouse selection

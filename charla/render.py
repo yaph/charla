@@ -157,12 +157,12 @@ def align_tables(source):
         return '<pre><code>' + escape('\n'.join(lines)) + '</code></pre>'
     return re.sub(r'<table\b[^>]*>.*?</table>', table, source, flags=re.S)
 
-def wrap_prose(fragments, width):
+def wrap_prose(fragments, width, *, wrap_code=True):
     """Prefer word boundaries for prose; keep code and table rows literal."""
     rows = []
     for line in wrap_fragments(fragments, 1000000):
         if any('class:code' in style or 'class:pygments' in style for style, _ in line):
-            rows.extend(wrap_fragments(line, width))
+            rows.extend(wrap_fragments(line, width) if wrap_code else [line])
             continue
         words = []
         current = []
@@ -190,3 +190,28 @@ def wrap_prose(fragments, width):
             size += length
         rows.extend(wrap_fragments(output, width))
     return rows
+
+def clip_fragments(row, offset, width, query=''):
+    """Clip by terminal cells and highlight literal search matches."""
+    text = ''.join(value for _, value in row)
+    matches = list(re.finditer(re.escape(query), text, re.I)) if query else []
+    result = []
+    position = cells = 0
+    for style, value in row:
+        for char in value:
+            size = get_cwidth(char)
+            if cells >= offset and cells + size <= offset + width:
+                selected = any(match.start() <= position < match.end() for match in matches)
+                result.append((style + (' reverse' if selected else ''), char))
+            elif cells < offset < cells + size:
+                result.append((style, ' ' * (cells + size - offset)))
+            cells += size
+            position += 1
+    return result
+
+
+def code_blocks(text):
+    """Extract fenced code blocks in source order."""
+    return [match.group(2) for match in re.finditer(
+        r'^ {0,3}(`{3,}|~{3,})[^\n]*\n(.*?)^ {0,3}\1[ \t]*$', text, re.M | re.S
+    )]

@@ -35,3 +35,18 @@ def test_word_wrap():
     from charla.render import wrap_prose
     rows = wrap_prose([('', 'hello world')], 8)
     assert [''.join(text for _, text in row).strip() for row in rows] == ['hello', 'world']
+
+def test_clip_and_code_blocks():
+    from charla.render import clip_fragments, code_blocks
+    assert ''.join(text for _, text in clip_fragments([('', 'abcdef')], 2, 3)) == 'cde'
+    assert code_blocks('```python\nprint(1)\n```') == ['print(1)\n']
+
+
+def test_search_and_raw_position():
+    pane = Conversation([{'role': 'user', 'text': 'one'}, {'role': 'assistant', 'text': '**needle**'}])
+    pane.create_content(30, 4)
+    pane.query = 'needle'
+    assert pane.search()
+    assert pane.current_message() == 1
+    pane.toggle_raw()
+    assert pane.current_message() == 1

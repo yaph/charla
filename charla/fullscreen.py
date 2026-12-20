@@ -1,6 +1,7 @@
 """Asynchronous full-screen terminal chat."""
 
 import asyncio
+from bisect import bisect_right
 from pathlib import Path
 
 from prompt_toolkit import Application
@@ -13,14 +14,17 @@ from prompt_toolkit.layout import HSplit, Layout, Window
 from prompt_toolkit.layout.controls import FormattedTextControl, UIContent, UIControl
 from prompt_toolkit.layout.dimension import Dimension
 from prompt_toolkit.data_structures import Point
-from prompt_toolkit.styles import Style
+from prompt_toolkit.styles import Style, merge_styles, style_from_pygments_cls
+from pygments.styles import get_style_by_name
+from pygments.util import ClassNotFound
+from prompt_toolkit.clipboard import ClipboardData
 from prompt_toolkit.mouse_events import MouseEventType
 from prompt_toolkit.utils import get_cwidth
 from prompt_toolkit.widgets import TextArea
 
 from charla import ui
 from charla.attachments import load_attachment
-from charla.render import render_markdown, wrap_prose
+from charla.render import render_markdown, wrap_prose, clip_fragments, code_blocks
 
 
 def wrap_text(text: str, width: int) -> list[str]:
@@ -55,6 +59,9 @@ class Conversation(UIControl):
         self.height = 20
         self.streaming = False
         self.raw = False
+        self.horizontal = 0
+        self.query = ''
+        self.raw_positions = {}
 
     def rows(self):
         rows = []
@@ -66,7 +73,7 @@ class Conversation(UIControl):
             rows.append([('class:role', label + ':')])
             live = self.streaming and message is self.messages[-1]
             if role in ('assistant', 'system') and not self.raw and not live:
-                rendered = wrap_prose(render_markdown(message['text']), self.width)
+                rendered = wrap_prose(render_markdown(message['text']), self.width, wrap_code=False)
                 while len(rendered) > 1 and not rendered[-1]:
                     rendered.pop()
                 rows.extend(rendered)
@@ -86,6 +93,48 @@ class Conversation(UIControl):
         if targets:
             self.scroll((min(targets) if direction > 0 else max(targets)) - self.top)
 
+    def current_message(self):
+        _, starts = self.rows()
+        return max(0, bisect_right(starts, self.top) - 1) if starts else None
+
+    def toggle_raw(self):
+        rows, starts = self.rows()
+        index = self.current_message()
+        if index is None:
+            self.raw = not self.raw
+            return
+        end = starts[index + 1] if index + 1 < len(starts) else len(rows)
+        offset = self.top - starts[index]
+        fraction = offset / max(1, end - starts[index] - 1)
+        self.raw_positions[(index, self.raw)] = (offset, fraction)
+        self.raw = not self.raw
+        self.anchor = None
+        self.follow = False
+        self.horizontal = 0
+        rows, starts = self.rows()
+        end = starts[index + 1] if index + 1 < len(starts) else len(rows)
+        offset = round(fraction * max(0, end - starts[index] - 1))
+        self.top = starts[index] + offset
+
+    def search(self, direction=1, include_current=False):
+        if not self.query:
+            return False
+        rows, _ = self.rows()
+        if not rows:
+            return False
+        start = self.top if include_current else self.top + direction
+        for step in range(len(rows)):
+            index = (start + step * direction) % len(rows)
+            if self.query.casefold() in ''.join(text for _, text in rows[index]).casefold():
+                self.scroll(index - self.top)
+                return True
+        return False
+
+    def pan(self, amount):
+        rows, _ = self.rows()
+        maximum = max((sum(get_cwidth(text) for _, text in row) for row in rows), default=0)
+        self.horizontal = max(0, min(self.horizontal + amount, max(0, maximum - self.width)))
+
     def mouse_handler(self, event):
         if event.event_type == MouseEventType.SCROLL_UP:
             self.scroll(-3)
@@ -102,7 +151,7 @@ class Conversation(UIControl):
         elif self.anchor is not None and self.anchor < len(starts):
             self.top = starts[self.anchor]
         self.top = max(0, min(self.top, max(0, len(rows) - 1)))
-        visible = rows[self.top:self.top + height]
+        visible = [clip_fragments(row, self.horizontal if any('class:code' in style or 'class:pygments' in style for style, _ in row) else 0, self.width, self.query) for row in rows[self.top:self.top + height]]
         return UIContent(
             get_line=lambda index: visible[index],
             line_count=len(visible),
@@ -116,6 +165,9 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     conversation = Conversation(messages)
     conversation.follow = True
     opening = False
+    searching = False
+    copying = False
+    draft = ''
     location = ''
     multiline = argv.multiline
     follow_new = False
@@ -127,7 +179,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         height=Dimension(min=1, max=6, preferred=3),
         history=FileHistory(argv.prompt_history),
         auto_suggest=AutoSuggestFromHistory(),
-        prompt=lambda: ui.t_open if opening else (ui.t_prompt_ml if multiline else ui.t_prompt),
+        prompt=lambda: 'SEARCH: ' if searching else ('COPY BLOCK NUMBER: ' if copying else (ui.t_open if opening else (ui.t_prompt_ml if multiline else ui.t_prompt))),
         wrap_lines=True,
     )
     bindings = KeyBindings()
@@ -188,10 +240,29 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             app.invalidate()
 
     def accept():
-        nonlocal opening, location, task, status
+        nonlocal opening, location, task, status, searching, copying
+        text = prompt.text
+        if searching or copying:
+            if searching:
+                conversation.query = text.strip()
+                status = 'Match found' if conversation.search(include_current=True) else 'No match'
+            else:
+                index = conversation.current_message()
+                blocks = code_blocks(messages[index]['text']) if index is not None else []
+                try:
+                    number = int(text)
+                    if not 1 <= number <= len(blocks):
+                        raise ValueError()
+                    app.clipboard.set_data(ClipboardData(blocks[number - 1]))
+                    status = 'Code copied to application clipboard (Ctrl+Y to paste)'
+                except ValueError:
+                    status = 'Invalid code block number'
+            searching = copying = False
+            prompt.buffer.reset()
+            prompt.text = draft
+            return
         if task is not None:
             return
-        text = prompt.text
         if not text.strip():
             return
         prompt.buffer.append_to_history()
@@ -204,7 +275,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         status = 'Preparing prompt'
         task = app.create_background_task(submit(text, location))
 
-    @bindings.add('enter', filter=Condition(lambda: not multiline or opening), eager=True)
+    @bindings.add('enter', filter=Condition(lambda: not multiline or opening or searching or copying), eager=True)
     @bindings.add('escape', 'enter')
     def send(_event):
         accept()
@@ -258,7 +329,54 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
 
     @bindings.add('escape', 'r')
     def toggle_raw(_event):
-        conversation.raw = not conversation.raw
+        conversation.toggle_raw()
+
+    @bindings.add('escape', '/')
+    def search_prompt(_event):
+        nonlocal searching, draft
+        if not opening and not copying and not searching:
+            draft = prompt.text
+            prompt.buffer.reset()
+            searching = True
+
+    @bindings.add('escape', 'n')
+    def next_match(_event):
+        nonlocal status
+        status = 'Match found' if conversation.search() else 'No match'
+
+    @bindings.add('escape', 'p')
+    def previous_match(_event):
+        nonlocal status
+        status = 'Match found' if conversation.search(-1) else 'No match'
+
+    @bindings.add('escape', '[')
+    def pan_left(_event):
+        conversation.pan(-8)
+
+    @bindings.add('escape', ']')
+    def pan_right(_event):
+        conversation.pan(8)
+
+    @bindings.add('escape', 'c')
+    def copy_message(_event):
+        nonlocal status
+        index = conversation.current_message()
+        if index is not None:
+            app.clipboard.set_data(ClipboardData(messages[index]['text']))
+            status = 'Message copied to application clipboard (Ctrl+Y to paste)'
+
+    @bindings.add('escape', 'b')
+    def copy_block(_event):
+        nonlocal copying, draft, status
+        index = conversation.current_message()
+        blocks = code_blocks(messages[index]['text']) if index is not None else []
+        if not blocks:
+            status = 'No fenced code blocks in current message'
+        elif not opening and not searching and not copying:
+            draft = prompt.text
+            prompt.buffer.reset()
+            copying = True
+            status = f'Enter code block number (1–{len(blocks)})'
 
     @bindings.add('escape', 'f')
     def toggle_follow(_event):
@@ -269,7 +387,12 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
 
     @bindings.add('c-c')
     def cancel(event):
-        if task is not None:
+        nonlocal searching, copying
+        if searching or copying:
+            searching = copying = False
+            prompt.buffer.reset()
+            prompt.text = draft
+        elif task is not None:
             task.cancel()
         else:
             event.app.exit()
@@ -285,14 +408,19 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         prompt,
         Window(height=1, content=FormattedTextControl(status_text), style='class:status'),
         Window(height=1, content=FormattedTextControl(
-            'PgUp/Dn: page | Alt+←/→: message | Alt+F: follow | Alt+R: raw | Ctrl+O: attach | Ctrl+C: cancel/exit'
+            'PgUp/Dn: page | Alt+/: search | Alt+N/P: match | Alt+[/]: pan | Alt+C/B: copy | Alt+R: raw'
         )),
     ])
+    try:
+        syntax_style = style_from_pygments_cls(get_style_by_name(argv.syntax_theme))
+    except ClassNotFound:
+        syntax_style = style_from_pygments_cls(get_style_by_name('default'))
+        status = f'Unknown syntax theme: {argv.syntax_theme}; using default'
     app = Application(
         layout=Layout(root, focused_element=prompt),
         key_bindings=bindings,
         full_screen=True,
         mouse_support=True,
-        style=Style.from_dict({'role': 'bold ansigreen', 'status': 'reverse', 'separator': 'ansigray', 'code': 'ansicyan', 'heading': 'ansigreen', 'link': 'ansiblue', 'quote': 'italic ansigray'}),
+        style=merge_styles([syntax_style, Style.from_dict({'role': 'bold ansigreen', 'status': 'reverse', 'separator': 'ansigray', 'code': 'ansicyan', 'heading': 'ansigreen', 'link': 'ansiblue', 'quote': 'italic ansigray'})]),
     )
     await app.run_async()
