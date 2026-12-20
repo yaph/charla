@@ -28,7 +28,8 @@ def decode_history(data: dict) -> list[ModelMessage]:
         return legacy_history(data['messages'])
     if version == FORMAT_VERSION:
         return ModelMessagesTypeAdapter.validate_python(data['model_messages'])
-    raise ValueError(f'Unsupported chat format version: {version}')
+    message = f'Unsupported chat format version: {version}'
+    raise ValueError(message)
 
 
 def encode_history(history: list[ModelMessage]) -> list:

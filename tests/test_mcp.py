@@ -15,10 +15,10 @@ from charla.mcp import build_mcp_servers
     {'local': {'command': 'python', 'unexpected': True}},
 ])
 def test_invalid_config(settings):
-    async def approve(name, args):
+    async def approve(_name, _args):
         return True
 
-    with pytest.raises(ValueError):
+    with pytest.raises((ValueError, TypeError), match='MCP|mcp_servers'):
         build_mcp_servers(settings, approve)
 
 
@@ -27,7 +27,7 @@ def test_mcp_approval(monkeypatch, allowed):
     captured = {}
     calls = []
 
-    def server(command, **kwargs):
+    def server(_command, **kwargs):
         captured.update(kwargs)
         return object()
 

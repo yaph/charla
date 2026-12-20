@@ -36,7 +36,7 @@ jobs:
       run: pip install --upgrade hatch
 
     - name: Run static analysis
-      run: hatch fmt --linter
+      run: hatch fmt --linter --check
 
     - name: Run type checks
       run: hatch run charla-dev:type_check

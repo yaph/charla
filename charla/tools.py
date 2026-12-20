@@ -26,14 +26,17 @@ def calculate(expression: str) -> float:
         elif isinstance(node, ast.BinOp) and type(node.op) in OPERATORS:
             value = OPERATORS[type(node.op)](evaluate(node.left), evaluate(node.right))
         else:
-            raise ValueError('Unsupported arithmetic expression')
+            message = 'Unsupported arithmetic expression'
+            raise ValueError(message)
         if not math.isfinite(value):
-            raise ValueError('Non-finite result')
+            message = 'Non-finite result'
+            raise ValueError(message)
         return value
 
+    if len(expression) > 256:
+        message = 'Expression too long'
+        raise ModelRetry(message)
     try:
-        if len(expression) > 256:
-            raise ValueError('Expression too long')
         return evaluate(ast.parse(expression, mode='eval').body)
     except (ValueError, SyntaxError, ArithmeticError, RecursionError) as err:
         raise ModelRetry(str(err)) from err
@@ -46,17 +49,21 @@ def build_tools(names, root=None, approve: Callable[[str, str], Awaitable[bool]]
     names = set(names or [])
     unknown = names - {'calculate', 'read_file', 'list_directory'}
     if unknown:
-        raise ValueError(f'Unknown tools: {", ".join(sorted(unknown))}')
+        message = f'Unknown tools: {", ".join(sorted(unknown))}'
+        raise ValueError(message)
     if names & {'read_file', 'list_directory'} and not root:
-        raise ValueError('File tools require --tool-root')
+        message = 'File tools require --tool-root'
+        raise ValueError(message)
     base = Path(root).expanduser().resolve(strict=True) if root else None
     if base is not None and not base.is_dir():
-        raise ValueError('Tool root must be a directory')
+        message = 'Tool root must be a directory'
+        raise ValueError(message)
 
     def resolve(path):
         target = (base / path).resolve(strict=True)
         if not target.is_relative_to(base):
-            raise ValueError('Path outside tool root')
+            message = 'Path outside tool root'
+            raise ValueError(message)
         return target
 
     def read_file(path: str) -> str:
@@ -64,11 +71,13 @@ def build_tools(names, root=None, approve: Callable[[str, str], Awaitable[bool]]
         try:
             target = resolve(path)
             if not stat.S_ISREG(target.stat().st_mode):
-                raise ValueError('Not a regular file')
+                message = 'Not a regular file'
+                raise ModelRetry(message)
             with target.open('rb') as stream:
                 data = stream.read(MAX_BYTES + 1)
             if len(data) > MAX_BYTES:
-                raise ValueError('File exceeds 64 KiB')
+                message = 'File exceeds 64 KiB'
+                raise ModelRetry(message)
             return data.decode('utf-8')
         except (OSError, ValueError) as err:
             raise ModelRetry(str(err)) from err
@@ -89,13 +98,15 @@ def build_tools(names, root=None, approve: Callable[[str, str], Awaitable[bool]]
     async def approved_read_file(path: str) -> str:
         """Read a UTF-8 text file relative to the configured tool root."""
         if approve is None or not await approve('read_file', path):
-            raise ModelRetry('File access denied by user.')
+            message = 'File access denied by user.'
+            raise ModelRetry(message)
         return await asyncio.to_thread(read_file, path)
 
     async def approved_list_directory(path: str = '.') -> list[str]:
         """List entries relative to the configured tool root."""
         if approve is None or not await approve('list_directory', path):
-            raise ModelRetry('Directory access denied by user.')
+            message = 'Directory access denied by user.'
+            raise ModelRetry(message)
         return await asyncio.to_thread(list_directory, path)
 
     approved_read_file.__name__ = 'read_file'

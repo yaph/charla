@@ -1,6 +1,7 @@
 """Convert Markdown to safe, styled terminal fragments."""
 
 from functools import lru_cache
+from typing import ClassVar
 from html.parser import HTMLParser
 import re
 from html import escape, unescape
@@ -13,7 +14,7 @@ from prompt_toolkit.utils import get_cwidth
 
 
 class MarkdownFragments(HTMLParser):
-    styles = {
+    styles: ClassVar[dict[str, str]] = {
         'strong': 'bold', 'b': 'bold', 'em': 'italic', 'i': 'italic',
         'code': 'class:code', 'pre': 'class:code', 'a': 'underline class:link',
         'blockquote': 'class:quote', 'th': 'bold',

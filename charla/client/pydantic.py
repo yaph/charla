@@ -82,7 +82,7 @@ class PydanticAIClient:
         activity: list[str] = []
 
         async def handle_events(
-            ctx: RunContext[Any], events: AsyncIterable[AgentStreamEvent],
+            _ctx: RunContext[Any], events: AsyncIterable[AgentStreamEvent],
         ) -> None:
             async for event in events:
                 if isinstance(event, FunctionToolCallEvent):

@@ -1,3 +1,5 @@
+from charla.render import wrap_prose
+from charla.render import clip_fragments, code_blocks
 from charla.render import render_markdown, wrap_fragments
 from charla.fullscreen import Conversation
 
@@ -32,12 +34,10 @@ def test_table_alignment():
 
 
 def test_word_wrap():
-    from charla.render import wrap_prose
     rows = wrap_prose([('', 'hello world')], 8)
     assert [''.join(text for _, text in row).strip() for row in rows] == ['hello', 'world']
 
 def test_clip_and_code_blocks():
-    from charla.render import clip_fragments, code_blocks
     assert ''.join(text for _, text in clip_fragments([('', 'abcdef')], 2, 3)) == 'cde'
     assert code_blocks('```python\nprint(1)\n```') == ['print(1)\n']
 

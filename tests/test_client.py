@@ -1,13 +1,14 @@
+from pydantic_ai import Agent
+from pydantic_ai.models.test import TestModel
+from charla.client.pydantic import PydanticAIClient
+from pydantic_ai.messages import ModelResponse, TextPart
 import asyncio
 
 
 def test_pydantic_chat(monkeypatch):
-    from pydantic_ai import Agent
-    from pydantic_ai.models.test import TestModel
 
-    from charla.client.pydantic import PydanticAIClient
 
-    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _, **kwargs: Agent(TestModel(custom_output_text='reply')))
+    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _, **_kwargs: Agent(TestModel(custom_output_text='reply')))
     client = PydanticAIClient('example', provider='openai', system='Be concise.', message_limit=2)
     assert asyncio.run(client.generate_async('hello')) == 'reply'
     assert asyncio.run(client.generate_async('again')) == 'reply'
@@ -19,12 +20,9 @@ def test_pydantic_chat(monkeypatch):
 
 
 def test_native_history_round_trip(monkeypatch):
-    from pydantic_ai import Agent
-    from pydantic_ai.models.test import TestModel
 
-    from charla.client.pydantic import PydanticAIClient
 
-    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _, **kwargs: Agent(TestModel(custom_output_text='reply')))
+    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _, **_kwargs: Agent(TestModel(custom_output_text='reply')))
     client = PydanticAIClient('example', provider='openai', system='Be concise.', message_limit=2)
     asyncio.run(client.generate_async('hello'))
     restored = PydanticAIClient('example', provider='openai', message_limit=2)
@@ -36,13 +34,9 @@ def test_native_history_round_trip(monkeypatch):
 
 
 def test_stream_history(monkeypatch):
-    from pydantic_ai import Agent
-    from pydantic_ai.models.test import TestModel
-    from pydantic_ai.messages import ModelResponse, TextPart
 
-    from charla.client.pydantic import PydanticAIClient
 
-    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _, **kwargs: Agent(TestModel(custom_output_text='hello world')))
+    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _, **_kwargs: Agent(TestModel(custom_output_text='hello world')))
     client = PydanticAIClient('example', provider='openai', message_limit=2)
     chunks = []
     assert asyncio.run(client.generate_async('hello', on_chunk=chunks.append)) == 'hello world'

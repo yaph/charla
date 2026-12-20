@@ -27,7 +27,9 @@ def load_attachment(location: str) -> BinaryContent | None:
     with path.open('rb') as file:
         data = file.read(MAX_ATTACHMENT_BYTES + 1)
     if not data:
-        raise ValueError('Attachment is empty.')
+        message = 'Attachment is empty.'
+        raise ValueError(message)
     if len(data) > MAX_ATTACHMENT_BYTES:
-        raise ValueError('Attachment exceeds the 20 MiB size limit.')
+        message = 'Attachment exceeds the 20 MiB size limit.'
+        raise ValueError(message)
     return BinaryContent(data=data, media_type=media_type)

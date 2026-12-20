@@ -123,7 +123,7 @@ class Conversation(UIControl):
         offset = round(fraction * max(0, end - starts[index] - 1))
         self.top = starts[index] + offset
 
-    def search(self, direction=1, include_current=False):
+    def search(self, direction=1, *, include_current=False):
         if not self.query:
             return False
         rows, _ = self.rows()
@@ -149,6 +149,7 @@ class Conversation(UIControl):
             self.scroll(3)
         else:
             return NotImplemented
+        return None
 
     def create_content(self, width, height):
         self.width, self.height = max(1, width), max(1, height)
@@ -231,7 +232,8 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
                 else:
                     content = await asyncio.to_thread(get_content, source)
                     if not content:
-                        raise ValueError('Unable to read attachment or empty text file.')
+                        message = 'Unable to read attachment or empty text file.'
+                        raise OSError(message)  # noqa: TRY301
                     text = text.strip() + '\n\n' + content
             messages.append({'role': 'user', 'text': api_client.transcript_prompt(text, name)})
             response = {'role': 'assistant', 'text': ''}
@@ -268,7 +270,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             conversation.anchor = None
             status = 'Cancelled'
             raise
-        except Exception as err:
+        except Exception as err:  # noqa: BLE001 - keep the interactive session alive
             # A failed save must not discard a completed model response.
             if len(api_client.message_history) <= initial_length:
                 del messages[initial_length:]
@@ -316,7 +318,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
                 try:
                     number = int(text)
                     if not 1 <= number <= len(blocks):
-                        raise ValueError()
+                        raise ValueError()  # noqa: TRY301
                     copy_text(blocks[number - 1])
                 except ValueError:
                     status = 'Invalid code block number'
@@ -438,7 +440,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             draft = prompt.text
             prompt.buffer.reset()
             copying = True
-            status = f'Enter code block number (1–{len(blocks)})'
+            status = f'Enter code block number (1-{len(blocks)})'
 
     @bindings.add('escape', 'f')
     def toggle_follow(_event):

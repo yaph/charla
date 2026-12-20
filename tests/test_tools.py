@@ -18,7 +18,7 @@ def test_file_scope(tmp_path):
     (root / 'hello.txt').write_text('hello')
     (tmp_path / 'outside.txt').write_text('outside')
 
-    async def approve(name, path):
+    async def approve(_name, _path):
         return True
 
     tools = {tool.__name__: tool for tool in build_tools(['read_file', 'list_directory'], root, approve)}
@@ -50,5 +50,5 @@ def test_approval(tmp_path):
 
 def test_opt_in():
     assert build_tools([]) == []
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match='tool-root'):
         build_tools(['read_file'])
