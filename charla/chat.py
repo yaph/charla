@@ -110,11 +110,14 @@ def run(argv: argparse.Namespace) -> None:
     async def session():
         if api_client.mcp_servers:
             async with api_client.agent:
-                await run_fullscreen(argv, api_client, chat_file, get_content, save)
+                return await run_fullscreen(argv, api_client, chat_file, get_content, save)
         else:
-            await run_fullscreen(argv, api_client, chat_file, get_content, save)
+            return await run_fullscreen(argv, api_client, chat_file, get_content, save)
 
-    asyncio.run(session())
+    selected = asyncio.run(session())
+    if selected is not None:
+        argv.continue_chat = str(selected)
+        run(argv)
 
 
 def convert(argv: argparse.Namespace) -> None:

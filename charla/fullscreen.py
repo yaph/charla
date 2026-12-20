@@ -27,6 +27,7 @@ from pygments.util import ClassNotFound
 from charla import ui
 from charla.attachments import load_attachment
 from charla.models import discover_models
+from charla.sessions import list_sessions
 from charla.render import clip_fragments, code_blocks, render_markdown, wrap_prose
 
 MAX_TOOL_PREVIEW = 1000
@@ -188,6 +189,8 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     searching = False
     copying = False
     selecting_model = False
+    selecting_session = False
+    session_choices: list[tuple[Path, str]] = []
     draft = ''
     location = ''
     multiline = argv.multiline
@@ -236,8 +239,8 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         prompt=lambda: 'SEARCH: '
         if searching
         else (
-            'MODEL: ' if selecting_model else 'COPY BLOCK NUMBER: '
-            if copying or selecting_model
+            'SESSION NUMBER (or search text): ' if selecting_session else ('MODEL: ' if selecting_model else 'COPY BLOCK NUMBER: ')
+            if copying or selecting_model or selecting_session
             else ('ATTACH FILE/URL: ' if opening else (ui.t_prompt_ml if multiline else ui.t_prompt))
         ),
         wrap_lines=True,
@@ -251,6 +254,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             and not searching
             and not copying
             and not selecting_model
+            and not selecting_session
             and not inspecting_tools
             and approval is None
             and buffer.document.is_cursor_at_the_end
@@ -363,8 +367,20 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             status = 'Clipboard is empty'
 
     def accept():
-        nonlocal opening, location, task, status, searching, copying, selecting_model
+        nonlocal opening, location, task, status, searching, copying, selecting_model, selecting_session, session_choices
         text = prompt.text
+        if selecting_session:
+            if text.strip().isdigit():
+                index = int(text.strip()) - 1
+                if 0 <= index < len(session_choices):
+                    app.exit(result=session_choices[index][0])
+                    return
+                status = 'Invalid session number'
+            else:
+                session_choices = list_sessions(Path(argv.chats_path), text.strip())
+                status = ' | '.join(f'{i}: {label}' for i, (_, label) in enumerate(session_choices, 1)) or 'No sessions found'
+            prompt.buffer.reset()
+            return
         if selecting_model:
             try:
                 if text.strip():
@@ -410,12 +426,22 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
 
     @bindings.add(
         'enter',
-        filter=Condition(lambda: approval is None and (not multiline or opening or searching or copying or selecting_model)),
+        filter=Condition(lambda: approval is None and (not multiline or opening or searching or copying or selecting_model or selecting_session)),
         eager=True,
     )
     @bindings.add('escape', 'enter', filter=Condition(lambda: approval is None))
     def send(_event):
         accept()
+
+    @bindings.add('escape', 'j')
+    def browse_sessions(_event):
+        nonlocal selecting_session, session_choices, draft, status
+        if task is None and not inspecting_tools and not opening and not searching and not copying and not selecting_model:
+            draft = prompt.text
+            prompt.buffer.reset()
+            selecting_session = True
+            session_choices = list_sessions(Path(argv.chats_path))
+            status = ' | '.join(f'{i}: {label}' for i, (_, label) in enumerate(session_choices, 1)) or 'No sessions found'
 
     @bindings.add('escape', 's')
     def select_model(_event):
@@ -623,8 +649,13 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
 
     @bindings.add('c-c')
     def cancel(event):
-        nonlocal searching, copying, selecting_model
-        if selecting_model:
+        nonlocal searching, copying, selecting_model, selecting_session
+        if selecting_session:
+            selecting_session = False
+            prompt.buffer.reset()
+            prompt.text = draft
+            status = 'Ready'
+        elif selecting_model:
             selecting_model = False
             prompt.buffer.reset()
             prompt.text = draft
@@ -704,6 +735,6 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         ),
     )
     try:
-        await app.run_async()
+        return await app.run_async()
     finally:
         api_client.approve_tool = None

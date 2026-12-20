@@ -239,3 +239,6 @@ configured servers but does not execute their tools or request a model response.
 
 Use Alt+L to list models from Ollama or OpenAI, and Alt+S to enter a model
 name for the current provider. Switching models retains conversation history.
+
+Alt+J browses saved sessions. Enter search text to filter by filename or first
+prompt, or a session number to resume it. Ctrl+C cancels the selection.
