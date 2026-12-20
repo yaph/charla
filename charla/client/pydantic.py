@@ -1,5 +1,5 @@
 import os
-from collections.abc import AsyncIterable, Callable
+from collections.abc import AsyncIterable, Awaitable, Callable
 from typing import Any
 
 from pydantic_ai import Agent, BinaryContent, RunContext
@@ -28,8 +28,13 @@ class PydanticAIClient:
         self.message_limit = kwargs.get('message_limit')
         if self.system:
             self.message_history.append({'role': 'system', 'text': self.system})
+        self.approve_tool: Callable[[str, str], Awaitable[bool]] | None = None
+
+        async def approve(name: str, argument: str) -> bool:
+            return self.approve_tool is not None and await self.approve_tool(name, argument)
+
         try:
-            self.tools = build_tools(kwargs.get('tools'), kwargs.get('tool_root'))
+            self.tools = build_tools(kwargs.get('tools'), kwargs.get('tool_root'), approve)
             if provider == 'ollama':
                 self.agent = Agent(OpenAIChatModel(
                     model,
@@ -71,28 +76,34 @@ class PydanticAIClient:
         history = self.model_history()
         instructions = self.system or None
         limits = UsageLimits(request_limit=10, tool_calls_limit=20) if self.tools else None
+        activity: list[str] = []
+
         async def handle_events(
             ctx: RunContext[Any], events: AsyncIterable[AgentStreamEvent],
         ) -> None:
             async for event in events:
-                if on_tool is None:
-                    continue
                 if isinstance(event, FunctionToolCallEvent):
-                    on_tool('call', f'{event.part.tool_name}({event.part.args_as_json_str()})')
+                    kind, detail = 'call', f'{event.part.tool_name}({event.part.args_as_json_str()})'
                 elif isinstance(event, FunctionToolResultEvent):
-                    on_tool('result', f'{event.result.tool_name}: {event.result.content}')
+                    kind, detail = 'result', f'{event.result.tool_name}: {event.result.content}'
+                else:
+                    continue
+                preview = detail[:1000] + ('…' if len(detail) > 1000 else '')
+                activity.append(f'Tool {kind}: {preview}')
+                if on_tool is not None:
+                    on_tool(kind, preview)
 
         try:
             if on_chunk is None:
                 run_result = await self.agent.run(
                     user_prompt, message_history=history, instructions=instructions, usage_limits=limits,
-                    event_stream_handler=handle_events if on_tool is not None else None,
+                    event_stream_handler=handle_events if self.tools else None,
                 )
                 text, messages = run_result.output, run_result.new_messages()
             else:
                 async with self.agent.run_stream(
                     user_prompt, message_history=history, instructions=instructions, usage_limits=limits,
-                    event_stream_handler=handle_events if on_tool is not None else None,
+                    event_stream_handler=handle_events if self.tools else None,
                 ) as stream_result:
                     text = ''
                     async for current in stream_result.stream_text(debounce_by=None):
@@ -101,7 +112,10 @@ class PydanticAIClient:
                     messages = stream_result.new_messages()
         except (AgentRunError, UserError) as err:
             raise ClientError(str(err)) from err
-        return self.record_response(self.transcript_prompt(prompt, attachment_name), text, messages)
+        output = self.record_response(self.transcript_prompt(prompt, attachment_name), text, messages)
+        if activity:
+            self.message_history[-1]['tool_activity'] = activity
+        return output
 
     @staticmethod
     def transcript_prompt(prompt: str, attachment_name: str) -> str:

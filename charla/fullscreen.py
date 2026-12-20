@@ -10,7 +10,7 @@ from prompt_toolkit.completion import PathCompleter
 from prompt_toolkit.filters import Condition
 from prompt_toolkit.history import FileHistory
 from prompt_toolkit.key_binding import KeyBindings
-from prompt_toolkit.layout import HSplit, Layout, Window
+from prompt_toolkit.layout import ConditionalContainer, HSplit, Layout, Window
 from prompt_toolkit.layout.controls import FormattedTextControl, UIContent, UIControl
 from prompt_toolkit.layout.dimension import Dimension
 from prompt_toolkit.data_structures import Point
@@ -63,6 +63,7 @@ class Conversation(UIControl):
         self.horizontal = 0
         self.query = ''
         self.tool_activity: list[str] = []
+        self.show_tools = True
 
     def rows(self):
         rows = []
@@ -72,8 +73,11 @@ class Conversation(UIControl):
             role = message['role']
             label = {'user': 'PROMPT', 'assistant': 'RESPONSE', 'system': 'SYSTEM PROMPT'}.get(role, role)
             rows.append([('class:role', label + ':')])
-            if role == 'assistant' and message is self.messages[-1]:
-                for activity in self.tool_activity:
+            if role == 'assistant' and self.show_tools:
+                activities = message.get('tool_activity', [])
+                if message is self.messages[-1] and self.tool_activity:
+                    activities = self.tool_activity
+                for activity in activities:
                     rows.extend([[('class:tool', line)] for line in wrap_text(activity, self.width)])
             live = self.streaming and message is self.messages[-1]
             if role in ('assistant', 'system') and not self.raw and not live:
@@ -176,6 +180,24 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     follow_new = False
     status = ''
     task = None
+    approval_lock = asyncio.Lock()
+    approval: asyncio.Future[bool] | None = None
+    approval_text = ''
+
+    async def approve_tool(name: str, argument: str) -> bool:
+        nonlocal approval, approval_text
+        async with approval_lock:
+            approval = asyncio.get_running_loop().create_future()
+            approval_text = f'Allow {name}({argument})? Alt+Y: allow | Alt+D: deny'
+            app.invalidate()
+            try:
+                return await approval
+            finally:
+                approval = None
+                approval_text = ''
+                app.invalidate()
+
+    api_client.approve_tool = approve_tool
 
     prompt = TextArea(
         multiline=True,
@@ -233,6 +255,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
                 attachment=attachment, attachment_name=name,
                 on_tool=tool_event if api_client.tools else None,
             )
+            response.update(api_client.message_history[-1])
             location = ''
             status = 'Ready'
             save(chat_file, api_client)
@@ -420,6 +443,23 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         conversation.follow = follow_new
         conversation.anchor = None
 
+    @bindings.add('escape', 'y', filter=Condition(lambda: approval is not None), eager=True)
+    def allow_tool(_event):
+        if approval is not None and not approval.done():
+            approval.set_result(True)
+
+    @bindings.add('escape', 'd', filter=Condition(lambda: approval is not None), eager=True)
+    def deny_tool(_event):
+        if approval is not None and not approval.done():
+            approval.set_result(False)
+
+    @bindings.add('escape', 't')
+    def toggle_tools(_event):
+        index = conversation.current_message()
+        conversation.show_tools = not conversation.show_tools
+        conversation.anchor = index
+        conversation.follow = False
+
     @bindings.add('c-c')
     def cancel(event):
         nonlocal searching, copying
@@ -441,9 +481,13 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         Window(content=conversation, wrap_lines=False, always_hide_cursor=True),
         Window(height=1, char='─', style='class:separator'),
         prompt,
+        ConditionalContainer(
+            Window(height=Dimension(min=1, max=6, preferred=3), content=FormattedTextControl(lambda: approval_text), wrap_lines=True, style='class:status'),
+            filter=Condition(lambda: bool(approval_text)),
+        ),
         Window(height=1, content=FormattedTextControl(status_text), style='class:status'),
         Window(height=1, content=FormattedTextControl(
-            'PgUp/Dn: page | Alt+/: search | Alt+N/P: match | Alt+[/]: pan | Alt+C/B: copy | Alt+R: raw'
+            'PgUp/Dn: page | Alt+/: search | Alt+N/P: match | Alt+[/]: pan | Alt+C/B: copy | Alt+R: raw | Alt+T: tools'
         )),
     ])
     try:

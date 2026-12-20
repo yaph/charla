@@ -1,6 +1,8 @@
 """Opt-in, read-only model tools."""
 
 import ast
+import asyncio
+from collections.abc import Awaitable, Callable
 import math
 import operator
 import stat
@@ -37,7 +39,7 @@ def calculate(expression: str) -> float:
         raise ModelRetry(str(err)) from err
 
 
-def build_tools(names, root=None):
+def build_tools(names, root=None, approve: Callable[[str, str], Awaitable[bool]] | None = None):
     """Build only explicitly enabled tools, restricting files to a chosen root."""
     if isinstance(names, str):
         names = names.split(',')
@@ -84,5 +86,24 @@ def build_tools(names, root=None):
         except (OSError, ValueError) as err:
             raise ModelRetry(str(err)) from err
 
-    registry = {'calculate': calculate, 'read_file': read_file, 'list_directory': list_directory}
+    async def approved_read_file(path: str) -> str:
+        """Read a UTF-8 text file relative to the configured tool root."""
+        if approve is None or not await approve('read_file', path):
+            raise ModelRetry('File access denied by user.')
+        return await asyncio.to_thread(read_file, path)
+
+    async def approved_list_directory(path: str = '.') -> list[str]:
+        """List entries relative to the configured tool root."""
+        if approve is None or not await approve('list_directory', path):
+            raise ModelRetry('Directory access denied by user.')
+        return await asyncio.to_thread(list_directory, path)
+
+    if approve is not None:
+        approved_read_file.__name__ = 'read_file'
+        approved_list_directory.__name__ = 'list_directory'
+    registry = {
+        'calculate': calculate,
+        'read_file': approved_read_file if approve is not None else read_file,
+        'list_directory': approved_list_directory if approve is not None else list_directory,
+    }
     return [registry[name] for name in sorted(names)]
