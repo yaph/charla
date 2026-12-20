@@ -235,7 +235,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             conversation.streaming = argv.stream
             conversation.anchor = len(messages) - 1
             conversation.follow = follow_new
-            status = 'Generating (tools enabled; Ctrl+C to cancel)' if api_client.tools else 'Generating (Ctrl+C to cancel)'
+            status = 'Generating (tools enabled; Ctrl+C to cancel)' if api_client.has_tools else 'Generating (Ctrl+C to cancel)'
             app.invalidate()
 
             def chunk(value):
@@ -253,7 +253,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             response['text'] = await api_client.generate_async(
                 text, on_chunk=chunk if argv.stream else None,
                 attachment=attachment, attachment_name=name,
-                on_tool=tool_event if api_client.tools else None,
+                on_tool=tool_event if api_client.has_tools else None,
             )
             response.update(api_client.message_history[-1])
             location = ''

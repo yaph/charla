@@ -19,6 +19,7 @@ default_settings: dict = {
     'syntax_theme': 'default',
     'system_prompt': '',
     'tools': [],
+    'mcp_servers': {},
     'tool_root': '',
 }
 path_settings = user_config_path(NAME).joinpath('settings.json')

@@ -89,6 +89,7 @@ def run(argv: argparse.Namespace) -> None:
             message_limit=argv.message_limit,
             tools=argv.tools,
             tool_root=argv.tool_root,
+            mcp_servers=argv.mcp_servers,
         )
     except client.ClientError as err:
         sys.exit(f'Error: {err}')
@@ -102,7 +103,14 @@ def run(argv: argparse.Namespace) -> None:
             api_client.restore(previous_chat)
         except (ValueError, KeyError, TypeError) as err:
             sys.exit(f'Error: Invalid chat file: {err}')
-    asyncio.run(run_fullscreen(argv, api_client, chat_file, get_content, save))
+    async def session():
+        if api_client.mcp_servers:
+            async with api_client.agent:
+                await run_fullscreen(argv, api_client, chat_file, get_content, save)
+        else:
+            await run_fullscreen(argv, api_client, chat_file, get_content, save)
+
+    asyncio.run(session())
 
 
 def convert(argv: argparse.Namespace) -> None:

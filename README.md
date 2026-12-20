@@ -191,3 +191,32 @@ python -m charla.cli
 ## License
 
 Charla is distributed under the terms of the [MIT](https://spdx.org/licenses/MIT.html) license.
+
+
+## MCP servers
+
+Configure trusted MCP servers in your user settings JSON or .charla.json:
+
+```json
+{
+  "mcp_servers": {
+    "local": {
+      "command": "python",
+      "args": ["/path/to/server.py"]
+    },
+    "remote": {
+      "url": "https://example.org/mcp"
+    }
+  }
+}
+```
+
+Local servers use stdio; remote servers use Streamable HTTP. Optional
+`env` and `headers` objects are supported respectively. Server names prefix
+their tool names. Each MCP tool call requires Alt+Y approval or Alt+D denial.
+Tool activity is displayed and saved like built-in tool activity.
+
+Use `--no-mcp` to disable configured servers. Only use trusted configuration
+files and servers: starting a local server executes its command before any
+tool approval, and connecting to a remote server sends protocol requests.
+Do not store secrets in shared project configuration.

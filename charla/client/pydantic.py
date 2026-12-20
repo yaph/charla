@@ -13,6 +13,7 @@ from pydantic_ai.providers.ollama import OllamaProvider
 
 from charla.client import ClientError
 from charla.tools import build_tools
+from charla.mcp import build_mcp_servers
 from pydantic_ai.usage import UsageLimits
 from charla.history import decode_history, encode_history, FORMAT_VERSION, limit_history
 
@@ -35,15 +36,17 @@ class PydanticAIClient:
 
         try:
             self.tools = build_tools(kwargs.get('tools'), kwargs.get('tool_root'), approve)
+            self.mcp_servers = build_mcp_servers(kwargs.get('mcp_servers', {}), approve)
+            self.has_tools = bool(self.tools or self.mcp_servers)
             if provider == 'ollama':
                 self.agent = Agent(OpenAIChatModel(
                     model,
                     provider=OllamaProvider(
                         base_url=os.getenv('OLLAMA_BASE_URL', 'http://127.0.0.1:11434/v1'),
                     ),
-                ), tools=self.tools)
+                ), tools=self.tools, **({'toolsets': self.mcp_servers} if self.mcp_servers else {}))
             else:
-                self.agent = Agent(f'{provider}:{model}', tools=self.tools)
+                self.agent = Agent(f'{provider}:{model}', tools=self.tools, **({'toolsets': self.mcp_servers} if self.mcp_servers else {}))
         except (UserError, ValueError, ImportError, OSError) as err:
             raise ClientError(str(err)) from err
 
@@ -75,7 +78,7 @@ class PydanticAIClient:
         user_prompt: str | list[UserContent] = [prompt, attachment] if attachment is not None else prompt
         history = self.model_history()
         instructions = self.system or None
-        limits = UsageLimits(request_limit=10, tool_calls_limit=20) if self.tools else None
+        limits = UsageLimits(request_limit=10, tool_calls_limit=20) if self.has_tools else None
         activity: list[str] = []
 
         async def handle_events(
@@ -97,13 +100,13 @@ class PydanticAIClient:
             if on_chunk is None:
                 run_result = await self.agent.run(
                     user_prompt, message_history=history, instructions=instructions, usage_limits=limits,
-                    event_stream_handler=handle_events if self.tools else None,
+                    event_stream_handler=handle_events if self.has_tools else None,
                 )
                 text, messages = run_result.output, run_result.new_messages()
             else:
                 async with self.agent.run_stream(
                     user_prompt, message_history=history, instructions=instructions, usage_limits=limits,
-                    event_stream_handler=handle_events if self.tools else None,
+                    event_stream_handler=handle_events if self.has_tools else None,
                 ) as stream_result:
                     text = ''
                     async for current in stream_result.stream_text(debounce_by=None):
