@@ -195,6 +195,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     approval_lock = asyncio.Lock()
     approval: asyncio.Future[bool] | None = None
     approval_text = ''
+    inspecting_tools = False
     approved_calls: set[tuple[str, str]] = set()
     approval_call: tuple[str, str] | None = None
     approval_view = TextArea(
@@ -326,7 +327,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         else:
             status = 'Copied to system clipboard'
 
-    @bindings.add('c-y', filter=Condition(lambda: approval is None), eager=True)
+    @bindings.add('c-y', filter=Condition(lambda: approval is None and not inspecting_tools), eager=True)
     def paste(_event):
         nonlocal status
         try:
@@ -360,7 +361,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             prompt.buffer.reset()
             prompt.text = draft
             return
-        if task is not None:
+        if task is not None or inspecting_tools:
             return
         if not text.strip():
             return
@@ -505,6 +506,36 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         if approval is not None and not approval.done():
             approval.set_result(False)
 
+    async def inspect_tools():
+        nonlocal inspecting_tools, status
+        inspecting_tools = True
+        status = 'Discovering tools'
+        app.invalidate()
+        try:
+            detail = await api_client.describe_tools()
+            if not inspecting_tools:
+                return
+            approval_view.buffer.set_document(Document(detail, cursor_position=0), bypass_readonly=True)
+            app.layout.focus(approval_view)
+            status = 'Tool inspector | Esc: close'
+        except Exception as err:  # noqa: BLE001 - keep the interactive session alive
+            inspecting_tools = False
+            status = f'Tool discovery failed: {err}'
+        finally:
+            app.invalidate()
+
+    @bindings.add('escape', 'i')
+    def show_tool_inspector(_event):
+        if task is None and not inspecting_tools and approval is None:
+            app.create_background_task(inspect_tools())
+
+    @bindings.add('escape', filter=Condition(lambda: inspecting_tools), eager=True)
+    def close_tool_inspector(_event):
+        nonlocal inspecting_tools, status
+        inspecting_tools = False
+        app.layout.focus(prompt)
+        status = 'Ready'
+
     @bindings.add('escape', 't')
     def toggle_tools(_event):
         index = conversation.current_message()
@@ -539,17 +570,17 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             ConditionalContainer(
                 HSplit(
                     [
-                        Window(height=1, content=FormattedTextControl(lambda: approval_text), style='class:status'),
+                        Window(height=1, content=FormattedTextControl(lambda: approval_text or 'Available tools | Esc: close'), style='class:status'),
                         approval_view,
                     ]
                 ),
-                filter=Condition(lambda: bool(approval_text)),
+                filter=Condition(lambda: bool(approval_text) or inspecting_tools),
             ),
             Window(height=1, content=FormattedTextControl(status_text), style='class:status'),
             Window(
                 height=1,
                 content=FormattedTextControl(
-                    'Ctrl+O: attach file/URL | PgUp/Dn: page | Alt+/: search | Alt+N/P: match | Alt+[/]: pan | Alt+C/B: copy | Alt+R: raw | Alt+T: tools'
+                    'Ctrl+O: attach file/URL | PgUp/Dn: page | Alt+/: search | Alt+N/P: match | Alt+[/]: pan | Alt+C/B: copy | Alt+R: raw | Alt+T: tools | Alt+I: inspect'
                 ),
             ),
         ]

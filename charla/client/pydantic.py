@@ -41,6 +41,7 @@ class PydanticAIClient:
         try:
             self.tools = build_tools(kwargs.get('tools'), kwargs.get('tool_root'), approve)
             self.mcp_servers = build_mcp_servers(kwargs.get('mcp_servers', {}), approve)
+            self.mcp_names = list(kwargs.get('mcp_servers', {}))
             self.has_tools = bool(self.tools or self.mcp_servers)
             if provider == 'ollama':
                 self.agent = Agent(
@@ -57,6 +58,24 @@ class PydanticAIClient:
                 self.agent = Agent(f'{provider}:{model}', tools=self.tools, toolsets=self.mcp_servers)
         except (UserError, ValueError, ImportError, OSError) as err:
             raise ClientError(str(err)) from err
+
+    async def describe_tools(self) -> str:
+        lines = ['Built-in tools:']
+        lines.extend(f'  {tool.__name__}: {tool.__doc__ or ""}' for tool in self.tools)
+        if not self.tools:
+            lines.append('  None enabled')
+        lines.append('MCP servers:')
+        if not self.mcp_servers:
+            lines.append('  None configured')
+        for name, server in zip(self.mcp_names, self.mcp_servers, strict=True):
+            try:
+                tools = await server.list_tools()
+            except Exception as err:  # noqa: BLE001 - report individual discovery failures
+                lines.append(f'  {name}: discovery failed ({type(err).__name__})')
+                continue
+            lines.append(f'  {name}: connected ({len(tools)} tools)')
+            lines.extend(f'    {tool.name}: {tool.description or ""}' for tool in tools)
+        return '\n'.join(lines)
 
     def model_history(self) -> list[ModelMessage]:
         return limit_history(self.native_history, self.message_limit)

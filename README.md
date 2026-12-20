@@ -231,3 +231,7 @@ Only use trusted configuration
 files and servers: starting a local server executes its command before any
 tool approval, and connecting to a remote server sends protocol requests.
 Do not store secrets in shared project configuration.
+
+Press Alt+I while idle to inspect enabled built-in tools and discover MCP
+server tools and descriptions. Esc closes the inspector. Discovery contacts
+configured servers but does not execute their tools or request a model response.
