@@ -236,3 +236,6 @@ Do not store secrets in shared project configuration.
 Press Alt+I while idle to inspect enabled built-in tools and discover MCP
 server tools and descriptions. Esc closes the inspector. Discovery contacts
 configured servers but does not execute their tools or request a model response.
+
+Use Alt+L to list models from Ollama or OpenAI, and Alt+S to enter a model
+name for the current provider. Switching models retains conversation history.

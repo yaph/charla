@@ -66,6 +66,18 @@ class PydanticAIClient:
         except (UserError, ValueError, ImportError, OSError) as err:
             raise ClientError(str(err)) from err
 
+    def select_model(self, model: str) -> None:
+        if self.provider == 'ollama':
+            self.agent.model = OpenAIChatModel(
+                model,
+                provider=OllamaProvider(
+                    base_url=os.getenv('OLLAMA_BASE_URL', 'http://127.0.0.1:11434/v1'),
+                ),
+            )
+        else:
+            self.agent.model = f'{self.provider}:{model}'
+        self.model = model
+
     async def describe_tools(self) -> str:
         lines = ['Built-in tools:']
         lines.extend(f'  {tool.__name__}: {tool.__doc__ or ""}' for tool in self.tools)

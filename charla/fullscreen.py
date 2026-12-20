@@ -26,6 +26,7 @@ from pygments.util import ClassNotFound
 
 from charla import ui
 from charla.attachments import load_attachment
+from charla.models import discover_models
 from charla.render import clip_fragments, code_blocks, render_markdown, wrap_prose
 
 MAX_TOOL_PREVIEW = 1000
@@ -186,6 +187,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     opening = False
     searching = False
     copying = False
+    selecting_model = False
     draft = ''
     location = ''
     multiline = argv.multiline
@@ -234,8 +236,8 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         prompt=lambda: 'SEARCH: '
         if searching
         else (
-            'COPY BLOCK NUMBER: '
-            if copying
+            'MODEL: ' if selecting_model else 'COPY BLOCK NUMBER: '
+            if copying or selecting_model
             else ('ATTACH FILE/URL: ' if opening else (ui.t_prompt_ml if multiline else ui.t_prompt))
         ),
         wrap_lines=True,
@@ -248,6 +250,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             not opening
             and not searching
             and not copying
+            and not selecting_model
             and not inspecting_tools
             and approval is None
             and buffer.document.is_cursor_at_the_end
@@ -264,7 +267,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
 
     def status_text():
         attachment = f' | Attachment: {location}' if location else ''
-        return f'{argv.provider}:{argv.model} | {status or "Ready"}{attachment} | Follow: {"on" if conversation.follow else "off"} | {"Raw" if conversation.raw else "Markdown"}'
+        return f'{api_client.provider}:{api_client.model} | {status or "Ready"}{attachment} | Follow: {"on" if conversation.follow else "off"} | {"Raw" if conversation.raw else "Markdown"}'
 
     async def submit(text, source):
         nonlocal status, location, task
@@ -360,8 +363,19 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             status = 'Clipboard is empty'
 
     def accept():
-        nonlocal opening, location, task, status, searching, copying
+        nonlocal opening, location, task, status, searching, copying, selecting_model
         text = prompt.text
+        if selecting_model:
+            try:
+                if text.strip():
+                    api_client.select_model(text.strip())
+                    status = 'Model selected'
+            except Exception as err:  # noqa: BLE001 - keep session alive
+                status = f'Model selection failed: {err}'
+            selecting_model = False
+            prompt.buffer.reset()
+            prompt.text = draft
+            return
         if searching or copying:
             if searching:
                 conversation.query = text.strip()
@@ -396,12 +410,43 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
 
     @bindings.add(
         'enter',
-        filter=Condition(lambda: approval is None and (not multiline or opening or searching or copying)),
+        filter=Condition(lambda: approval is None and (not multiline or opening or searching or copying or selecting_model)),
         eager=True,
     )
     @bindings.add('escape', 'enter', filter=Condition(lambda: approval is None))
     def send(_event):
         accept()
+
+    @bindings.add('escape', 's')
+    def select_model(_event):
+        nonlocal selecting_model, draft
+        if task is None and not inspecting_tools and not opening and not searching and not copying and not selecting_model:
+            draft = prompt.text
+            prompt.buffer.reset()
+            selecting_model = True
+
+    async def list_models():
+        nonlocal discovery_task, status, inspecting_tools
+        try:
+            models = await discover_models(api_client.provider)
+            if inspecting_tools:
+                approval_view.buffer.set_document(Document('\n'.join(models) or 'No models found'), bypass_readonly=True)
+                status = 'Models | Esc: close; Alt+S: select after closing'
+        except Exception as err:  # noqa: BLE001 - keep session alive
+            status = f'Model discovery failed: {err}'
+        finally:
+            discovery_task = None
+            app.invalidate()
+
+    @bindings.add('escape', 'l')
+    def show_models(_event):
+        nonlocal inspecting_tools, discovery_task, status
+        if task is None and not inspecting_tools and (discovery_task is None or discovery_task.done()):
+            inspecting_tools = True
+            status = 'Discovering models'
+            approval_view.buffer.set_document(Document('Discovering models…'), bypass_readonly=True)
+            app.layout.focus(approval_view)
+            discovery_task = app.create_background_task(list_models())
 
     @bindings.add('escape', 'm')
     def toggle_multiline(_event):
@@ -578,8 +623,12 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
 
     @bindings.add('c-c')
     def cancel(event):
-        nonlocal searching, copying
-        if inspecting_tools:
+        nonlocal searching, copying, selecting_model
+        if selecting_model:
+            selecting_model = False
+            prompt.buffer.reset()
+            prompt.text = draft
+        elif inspecting_tools:
             close_tool_inspector(event)
         elif approval is not None and task is not None:
             task.cancel()
@@ -607,7 +656,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
                     [
                         Window(
                             height=1,
-                            content=FormattedTextControl(lambda: approval_text or 'Available tools | Esc: close'),
+                            content=FormattedTextControl(lambda: approval_text or 'Inspector | Esc: close'),
                             style='class:status',
                         ),
                         approval_view,
