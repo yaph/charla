@@ -62,7 +62,6 @@ class Conversation(UIControl):
         self.raw = False
         self.horizontal = 0
         self.query = ''
-        self.raw_positions = {}
 
     def rows(self):
         rows = []
@@ -107,7 +106,6 @@ class Conversation(UIControl):
         end = starts[index + 1] if index + 1 < len(starts) else len(rows)
         offset = self.top - starts[index]
         fraction = offset / max(1, end - starts[index] - 1)
-        self.raw_positions[(index, self.raw)] = (offset, fraction)
         self.raw = not self.raw
         self.anchor = None
         self.follow = False
@@ -311,7 +309,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     @bindings.add('c-o')
     def open_file(_event):
         nonlocal opening
-        if task is None:
+        if task is None and not searching and not copying:
             opening = not opening
             prompt.buffer.completer = PathCompleter(expanduser=True) if opening else None
             prompt.buffer.reset()
@@ -443,6 +441,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         key_bindings=bindings,
         full_screen=True,
         mouse_support=True,
+        include_default_pygments_style=False,
         clipboard=InMemoryClipboard(),
         style=merge_styles([syntax_style, Style.from_dict({'role': 'bold ansigreen', 'status': 'reverse', 'separator': 'ansigray', 'code': 'ansicyan', 'heading': 'ansigreen', 'link': 'ansiblue', 'quote': 'italic ansigray'})]),
     )

@@ -1,3 +1,4 @@
+import asyncio
 import pytest
 from pydantic_ai import Agent, BinaryContent
 from pydantic_ai.messages import ModelRequest, UserPromptPart
@@ -30,14 +31,14 @@ def test_attachment_limits(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize('stream', [False, True])
 def test_attachment_history(monkeypatch, stream):
-    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _: Agent(TestModel(custom_output_text='reply')))
+    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _, **kwargs: Agent(TestModel(custom_output_text='reply')))
     client = PydanticAIClient('example', provider='openai')
     attachment = BinaryContent(data=b'example', media_type='image/png')
     kwargs = {'attachment': attachment, 'attachment_name': 'image.png'}
     if stream:
-        assert client.generate_stream('Describe', lambda _: None, **kwargs) == 'reply'
+        assert asyncio.run(client.generate_async('Describe', on_chunk=lambda _: None, **kwargs)) == 'reply'
     else:
-        assert client.generate('Describe', **kwargs) == 'reply'
+        assert asyncio.run(client.generate_async('Describe', **kwargs)) == 'reply'
     history = decode_history(client.serialize())
     request = history[0]
     assert isinstance(request, ModelRequest)

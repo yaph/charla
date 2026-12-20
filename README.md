@@ -60,13 +60,12 @@ charla --provider google-gla --model gemini-2.5-flash
 Ollama uses its OpenAI-compatible endpoint through Pydantic AI. Set
 `OLLAMA_BASE_URL` to override the endpoint (including the `/v1` suffix).
 The default endpoint is `http://127.0.0.1:11434/v1`.
-The previous `--think` option is temporarily unsupported.
 
 You can set a default model in your user settings file.
 
 ## Full-screen interface
 
-Charla uses a full-screen interface by default. New responses are anchored
+Charla uses a full-screen interface. New responses are anchored
 at their beginning instead of scrolling automatically as they grow.
 Use Page Up / Page Down to scroll, Alt+Up / Alt+Down for single lines,
 and Alt+F to toggle automatic following. Ctrl+C cancels generation or
@@ -89,7 +88,6 @@ text remains literal until generation finishes. Alt+R toggles raw Markdown.
 Mouse wheel scrolls the conversation; Alt+Left/Right jumps between messages,
 and Alt+Home/End jumps to the beginning/end. Use Shift with mouse selection
 if your terminal supports bypassing application mouse capture.
-Use `--no-fullscreen` or set `"fullscreen": false` for the original interface.
 
 ## Model tools
 
@@ -179,44 +177,7 @@ Example settings for using OpenAI's GPT OSS model by default.
 
 Output of `charla -h` with information on all available command line options.
 
-<!-- START: DO NOT EDIT -->
-```text
-usage: charla [-h] [--model MODEL] [--chats-path CHATS_PATH] [--continue-chat CONTINUE_CHAT]
-                             [--prompt-history PROMPT_HISTORY] [--provider PROVIDER] [--message-limit MESSAGE_LIMIT]
-                             [--multiline] [--stream | --no-stream] [--system-prompt SYSTEM_PROMPT] [--think {true,false,low,medium,high}] [--version]
-                             {convert,settings} ...
-
-Chat with language models.
-
-positional arguments:
-  {convert,settings}    Sub Commands
-    convert             Convert chat file to markdown.
-    settings            Show current settings.
-
-options:
-  -h, --help            show this help message and exit
-  --model MODEL, -m MODEL
-                        Name of language model to chat with.
-  --chats-path CHATS_PATH
-                        Directory to store chats.
-  --continue-chat CONTINUE_CHAT, -c CONTINUE_CHAT
-                        File that contains chat to continue.
-  --prompt-history PROMPT_HISTORY
-                        File to store prompt history.
-  --provider PROVIDER   Name of the provider to use.
-  --message-limit MESSAGE_LIMIT
-                        Maximum number of messages to use for context.
-  --multiline           Use multiline mode.
-  --stream, --no-stream
-                        Stream responses as plain text.
-  --system-prompt SYSTEM_PROMPT, -sp SYSTEM_PROMPT
-                        File that contains system prompt to use.
-  --think {true,false,low,medium,high}
-                        Reserved for provider-specific thinking settings (not yet supported).
-  --version             show program's version number and exit
-
-```
-<!-- END: DO NOT EDIT -->
+Run `charla -h` for the current CLI options.
 
 ## Development
 

@@ -93,7 +93,7 @@ class MarkdownFragments(HTMLParser):
             self.code.append(data)
             return
         if not self.pre:
-            if not data.strip():
+            if not data.strip() and '\n' in data:
                 return
             data = data.replace('\n', ' ')
         self.emit(data)

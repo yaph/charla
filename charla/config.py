@@ -10,7 +10,6 @@ PROVIDER_NAMES = ['ollama', 'openai', 'anthropic', 'google-gla']
 
 default_settings: dict = {
     'chats_path': user_documents_dir() + f'/{NAME}/chats',
-    'fullscreen': True,
     'message_limit': 20,
     'model': '',
     'multiline': False,
@@ -19,7 +18,6 @@ default_settings: dict = {
     'stream': False,
     'syntax_theme': 'default',
     'system_prompt': '',
-    'think': None,
     'tools': [],
     'tool_root': '',
 }
@@ -63,8 +61,7 @@ def mkdir(path: Path, **kwds):
 def settings(current_settings: dict) -> dict:
     """Return settings based on user input."""
 
-    default_settings.update(current_settings)
-    return default_settings
+    return {**default_settings, **{k: v for k, v in current_settings.items() if k in default_settings}}
 
 
 def user_settings() -> dict:

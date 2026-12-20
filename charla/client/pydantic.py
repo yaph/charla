@@ -1,4 +1,3 @@
-import asyncio
 import os
 from collections.abc import Callable
 
@@ -8,24 +7,23 @@ from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.ollama import OllamaProvider
 
-from charla.client import Client, ClientError
+from charla.client import ClientError
 from charla.tools import build_tools
 from pydantic_ai.usage import UsageLimits
-from charla.history import decode_history, encode_history, FORMAT_VERSION, legacy_history, limit_history
+from charla.history import decode_history, encode_history, FORMAT_VERSION, limit_history
 
 
-class PydanticAIClient(Client):
-    provider = 'pydantic-ai'
+class PydanticAIClient:
 
     def __init__(self, model: str, *, provider: str, **kwargs):
-        super().__init__(model, **kwargs)
+        self.model = model
+        self.system = kwargs.get('system') or ''
+        self.message_history: list[dict] = []
         self.provider = provider
         self.native_history: list[ModelMessage] = []
         self.message_limit = kwargs.get('message_limit')
-        if self.think is not None:
-            raise ClientError('--think is not supported by the new model backend yet.')
-        if system := kwargs.get('system'):
-            self.add_message(role='system', text=system)
+        if self.system:
+            self.message_history.append({'role': 'system', 'text': self.system})
         try:
             self.tools = build_tools(kwargs.get('tools'), kwargs.get('tool_root'))
             if provider == 'ollama':
@@ -39,12 +37,6 @@ class PydanticAIClient(Client):
                 self.agent = Agent(f'{provider}:{model}', tools=self.tools)
         except (UserError, ValueError, ImportError, OSError) as err:
             raise ClientError(str(err)) from err
-
-    def add_context(self, *, role: str, text: str):
-        if role == 'system':
-            self.system = text
-        else:
-            self.native_history.extend(legacy_history([{'role': role, 'text': text}]))
 
     def model_history(self) -> list[ModelMessage]:
         return limit_history(self.native_history, self.message_limit)
@@ -90,26 +82,6 @@ class PydanticAIClient(Client):
         except (AgentRunError, UserError) as err:
             raise ClientError(str(err)) from err
         return self.record_response(self.transcript_prompt(prompt, attachment_name), text, messages)
-
-    def generate(self, prompt: str, *, attachment: BinaryContent | None = None, attachment_name: str = '') -> str:
-        return self.run_sync(self.generate_async(prompt, attachment=attachment, attachment_name=attachment_name))
-
-    def generate_stream(
-        self, prompt: str, on_chunk: Callable[[str], None], *,
-        attachment: BinaryContent | None = None, attachment_name: str = '',
-    ) -> str:
-        return self.run_sync(self.generate_async(
-            prompt, on_chunk=on_chunk, attachment=attachment, attachment_name=attachment_name,
-        ))
-
-    @staticmethod
-    def run_sync(coroutine) -> str:
-        try:
-            loop = asyncio.get_event_loop()
-        except RuntimeError:
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-        return loop.run_until_complete(coroutine)
 
     @staticmethod
     def transcript_prompt(prompt: str, attachment_name: str) -> str:

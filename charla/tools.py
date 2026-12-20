@@ -37,7 +37,7 @@ def calculate(expression: str) -> float:
         raise ModelRetry(str(err)) from err
 
 
-def build_tools(names, root=None, notify=None):
+def build_tools(names, root=None):
     """Build only explicitly enabled tools, restricting files to a chosen root."""
     if isinstance(names, str):
         names = names.split(',')

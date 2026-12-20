@@ -1,19 +1,4 @@
-import pytest
-
-from charla.client import Client
-from charla.client.ollama import OllamaClient
-
-
-def test_client_init_error():
-    """Ensure Client class cannot be instantiated directly."""
-
-    with pytest.raises(TypeError):
-        Client(model='phi3')
-
-
-def test_client_ollama_init():
-    client = OllamaClient(model='phi3')
-    assert hasattr(client, 'context')
+import asyncio
 
 
 def test_pydantic_chat(monkeypatch):
@@ -22,10 +7,10 @@ def test_pydantic_chat(monkeypatch):
 
     from charla.client.pydantic import PydanticAIClient
 
-    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _: Agent(TestModel(custom_output_text='reply')))
+    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _, **kwargs: Agent(TestModel(custom_output_text='reply')))
     client = PydanticAIClient('example', provider='openai', system='Be concise.', message_limit=2)
-    assert client.generate('hello') == 'reply'
-    assert client.generate('again') == 'reply'
+    assert asyncio.run(client.generate_async('hello')) == 'reply'
+    assert asyncio.run(client.generate_async('again')) == 'reply'
     assert client.system == 'Be concise.'
     assert len(client.native_history) == 4
     assert len(client.message_history) == 5
@@ -39,14 +24,14 @@ def test_native_history_round_trip(monkeypatch):
 
     from charla.client.pydantic import PydanticAIClient
 
-    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _: Agent(TestModel(custom_output_text='reply')))
+    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _, **kwargs: Agent(TestModel(custom_output_text='reply')))
     client = PydanticAIClient('example', provider='openai', system='Be concise.', message_limit=2)
-    client.generate('hello')
+    asyncio.run(client.generate_async('hello'))
     restored = PydanticAIClient('example', provider='openai', message_limit=2)
     restored.restore(client.serialize())
     assert restored.serialize() == client.serialize()
     assert restored.system == 'Be concise.'
-    restored.generate('again')
+    asyncio.run(restored.generate_async('again'))
     assert len(restored.native_history) == 4
 
 
@@ -57,15 +42,15 @@ def test_stream_history(monkeypatch):
 
     from charla.client.pydantic import PydanticAIClient
 
-    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _: Agent(TestModel(custom_output_text='hello world')))
+    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _, **kwargs: Agent(TestModel(custom_output_text='hello world')))
     client = PydanticAIClient('example', provider='openai', message_limit=2)
     chunks = []
-    assert client.generate_stream('hello', chunks.append) == 'hello world'
+    assert asyncio.run(client.generate_async('hello', on_chunk=chunks.append)) == 'hello world'
     assert ''.join(chunks) == 'hello world'
     assert len(client.native_history) == 2
     response = client.native_history[-1]
     assert isinstance(response, ModelResponse)
     assert any(isinstance(part, TextPart) and part.content == 'hello world' for part in response.parts)
     assert client.message_history[-1]['text'] == 'hello world'
-    client.generate('again')
+    asyncio.run(client.generate_async('again'))
     assert len(client.native_history) == 4
