@@ -49,8 +49,7 @@ def limit_history(history: list[ModelMessage], limit: int | None) -> list[ModelM
     starts = [
         index
         for index, message in enumerate(history)
-        if isinstance(message, ModelRequest)
-        and any(isinstance(part, UserPromptPart) for part in message.parts)
+        if isinstance(message, ModelRequest) and any(isinstance(part, UserPromptPart) for part in message.parts)
     ]
     if not starts:
         return []

@@ -2,22 +2,28 @@
 
 import ast
 import asyncio
-from collections.abc import Awaitable, Callable
 import math
 import operator
 import stat
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from pydantic_ai import ModelRetry
 
 MAX_BYTES = 64 * 1024
 MAX_ENTRIES = 200
-OPERATORS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
-             ast.Div: operator.truediv, ast.Mod: operator.mod}
+OPERATORS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.Mod: operator.mod,
+}
 
 
 def calculate(expression: str) -> float:
     """Evaluate basic arithmetic with numbers, parentheses and +, -, *, /, %."""
+
     def evaluate(node):
         if isinstance(node, ast.Constant) and type(node.value) in (int, float):
             value = float(node.value)

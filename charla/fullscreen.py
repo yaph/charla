@@ -4,28 +4,28 @@ import asyncio
 from bisect import bisect_right
 from pathlib import Path
 
+import pyperclip
 from prompt_toolkit import Application
 from prompt_toolkit.auto_suggest import AutoSuggestFromHistory
+from prompt_toolkit.clipboard import ClipboardData, InMemoryClipboard
 from prompt_toolkit.completion import PathCompleter
+from prompt_toolkit.data_structures import Point
 from prompt_toolkit.filters import Condition
 from prompt_toolkit.history import FileHistory
 from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.layout import ConditionalContainer, HSplit, Layout, Window
 from prompt_toolkit.layout.controls import FormattedTextControl, UIContent, UIControl
 from prompt_toolkit.layout.dimension import Dimension
-from prompt_toolkit.data_structures import Point
-from prompt_toolkit.styles import Style, merge_styles, style_from_pygments_cls
-from pygments.styles import get_style_by_name
-from pygments.util import ClassNotFound
-from prompt_toolkit.clipboard import ClipboardData, InMemoryClipboard
-import pyperclip
 from prompt_toolkit.mouse_events import MouseEventType
+from prompt_toolkit.styles import Style, merge_styles, style_from_pygments_cls
 from prompt_toolkit.utils import get_cwidth
 from prompt_toolkit.widgets import TextArea
+from pygments.styles import get_style_by_name
+from pygments.util import ClassNotFound
 
 from charla import ui
 from charla.attachments import load_attachment
-from charla.render import render_markdown, wrap_prose, clip_fragments, code_blocks
+from charla.render import clip_fragments, code_blocks, render_markdown, wrap_prose
 
 
 def wrap_text(text: str, width: int) -> list[str]:
@@ -159,7 +159,15 @@ class Conversation(UIControl):
         elif self.anchor is not None and self.anchor < len(starts):
             self.top = starts[self.anchor]
         self.top = max(0, min(self.top, max(0, len(rows) - 1)))
-        visible = [clip_fragments(row, self.horizontal if any('class:code' in style or 'class:pygments' in style for style, _ in row) else 0, self.width, self.query) for row in rows[self.top:self.top + height]]
+        visible = [
+            clip_fragments(
+                row,
+                self.horizontal if any('class:code' in style or 'class:pygments' in style for style, _ in row) else 0,
+                self.width,
+                self.query,
+            )
+            for row in rows[self.top : self.top + height]
+        ]
         return UIContent(
             get_line=lambda index: visible[index],
             line_count=len(visible),
@@ -209,7 +217,13 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         height=Dimension(min=1, max=6, preferred=3),
         history=FileHistory(argv.prompt_history),
         auto_suggest=AutoSuggestFromHistory(),
-        prompt=lambda: 'SEARCH: ' if searching else ('COPY BLOCK NUMBER: ' if copying else ('ATTACH FILE/URL: ' if opening else (ui.t_prompt_ml if multiline else ui.t_prompt))),
+        prompt=lambda: 'SEARCH: '
+        if searching
+        else (
+            'COPY BLOCK NUMBER: '
+            if copying
+            else ('ATTACH FILE/URL: ' if opening else (ui.t_prompt_ml if multiline else ui.t_prompt))
+        ),
         wrap_lines=True,
     )
     bindings = KeyBindings()
@@ -241,7 +255,11 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             conversation.streaming = argv.stream
             conversation.anchor = len(messages) - 1
             conversation.follow = follow_new
-            status = 'Generating (tools enabled; Ctrl+C to cancel)' if api_client.has_tools else 'Generating (Ctrl+C to cancel)'
+            status = (
+                'Generating (tools enabled; Ctrl+C to cancel)'
+                if api_client.has_tools
+                else 'Generating (Ctrl+C to cancel)'
+            )
             app.invalidate()
 
             def chunk(value):
@@ -257,8 +275,10 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
                 app.invalidate()
 
             response['text'] = await api_client.generate_async(
-                text, on_chunk=chunk if argv.stream else None,
-                attachment=attachment, attachment_name=name,
+                text,
+                on_chunk=chunk if argv.stream else None,
+                attachment=attachment,
+                attachment_name=name,
                 on_tool=tool_event if api_client.has_tools else None,
             )
             response.update(api_client.message_history[-1])
@@ -318,7 +338,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
                 try:
                     number = int(text)
                     if not 1 <= number <= len(blocks):
-                        raise ValueError()  # noqa: TRY301
+                        raise ValueError  # noqa: TRY301
                     copy_text(blocks[number - 1])
                 except ValueError:
                     status = 'Invalid code block number'
@@ -485,19 +505,29 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         if task is None:
             event.app.exit()
 
-    root = HSplit([
-        Window(content=conversation, wrap_lines=False, always_hide_cursor=True),
-        Window(height=1, char='─', style='class:separator'),
-        prompt,
-        ConditionalContainer(
-            Window(height=Dimension(min=1, max=6, preferred=3), content=FormattedTextControl(lambda: approval_text), wrap_lines=True, style='class:status'),
-            filter=Condition(lambda: bool(approval_text)),
-        ),
-        Window(height=1, content=FormattedTextControl(status_text), style='class:status'),
-        Window(height=1, content=FormattedTextControl(
-            'Ctrl+O: attach file/URL | PgUp/Dn: page | Alt+/: search | Alt+N/P: match | Alt+[/]: pan | Alt+C/B: copy | Alt+R: raw | Alt+T: tools'
-        )),
-    ])
+    root = HSplit(
+        [
+            Window(content=conversation, wrap_lines=False, always_hide_cursor=True),
+            Window(height=1, char='─', style='class:separator'),
+            prompt,
+            ConditionalContainer(
+                Window(
+                    height=Dimension(min=1, max=6, preferred=3),
+                    content=FormattedTextControl(lambda: approval_text),
+                    wrap_lines=True,
+                    style='class:status',
+                ),
+                filter=Condition(lambda: bool(approval_text)),
+            ),
+            Window(height=1, content=FormattedTextControl(status_text), style='class:status'),
+            Window(
+                height=1,
+                content=FormattedTextControl(
+                    'Ctrl+O: attach file/URL | PgUp/Dn: page | Alt+/: search | Alt+N/P: match | Alt+[/]: pan | Alt+C/B: copy | Alt+R: raw | Alt+T: tools'
+                ),
+            ),
+        ]
+    )
     try:
         syntax_style = style_from_pygments_cls(get_style_by_name(argv.syntax_theme))
     except ClassNotFound:
@@ -510,7 +540,23 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         mouse_support=True,
         include_default_pygments_style=False,
         clipboard=InMemoryClipboard(),
-        style=merge_styles([syntax_style, Style.from_dict({'role': 'bold ansigreen', 'tool': 'ansicyan', 'status': 'reverse', 'separator': 'ansigray', 'code': 'ansicyan', 'heading': 'ansigreen', 'link': 'ansiblue', 'quote': 'italic ansigray'})]),
+        style=merge_styles(
+            [
+                syntax_style,
+                Style.from_dict(
+                    {
+                        'role': 'bold ansigreen',
+                        'tool': 'ansicyan',
+                        'status': 'reverse',
+                        'separator': 'ansigray',
+                        'code': 'ansicyan',
+                        'heading': 'ansigreen',
+                        'link': 'ansiblue',
+                        'quote': 'italic ansigray',
+                    }
+                ),
+            ]
+        ),
     )
     try:
         await app.run_async()

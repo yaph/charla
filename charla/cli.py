@@ -18,9 +18,13 @@ def main(args=None) -> None:
     parser.add_argument('--provider', type=str, help='Name of the provider to use.')
     parser.add_argument('--message-limit', type=int, help='Maximum number of messages to use for context.')
     parser.add_argument('--multiline', action=argparse.BooleanOptionalAction, help='Use multiline mode.')
-    parser.add_argument('--tools', nargs='+', choices=['calculate', 'read_file', 'list_directory'], help='Enable read-only model tools.')
+    parser.add_argument(
+        '--tools', nargs='+', choices=['calculate', 'read_file', 'list_directory'], help='Enable read-only model tools.'
+    )
     parser.add_argument('--no-tools', dest='tools', action='store_const', const=[], help='Disable model tools.')
-    parser.add_argument('--no-mcp', dest='mcp_servers', action='store_const', const={}, help='Disable configured MCP servers.')
+    parser.add_argument(
+        '--no-mcp', dest='mcp_servers', action='store_const', const={}, help='Disable configured MCP servers.'
+    )
     parser.add_argument('--tool-root', help='Explicit directory accessible to file tools.')
     parser.add_argument('--syntax-theme', help='Pygments syntax highlighting theme.')
     parser.add_argument('--stream', action=argparse.BooleanOptionalAction, help='Stream responses as plain text.')

@@ -1,23 +1,29 @@
 """Convert Markdown to safe, styled terminal fragments."""
 
-from functools import lru_cache
-from typing import ClassVar
-from html.parser import HTMLParser
 import re
+from functools import lru_cache
 from html import escape, unescape
+from html.parser import HTMLParser
+from typing import ClassVar
 
 from markdown import markdown
-from pygments.lexers import get_lexer_by_name
-from pygments.util import ClassNotFound
 from prompt_toolkit.styles import pygments_token_to_classname
 from prompt_toolkit.utils import get_cwidth
+from pygments.lexers import get_lexer_by_name
+from pygments.util import ClassNotFound
 
 
 class MarkdownFragments(HTMLParser):
     styles: ClassVar[dict[str, str]] = {
-        'strong': 'bold', 'b': 'bold', 'em': 'italic', 'i': 'italic',
-        'code': 'class:code', 'pre': 'class:code', 'a': 'underline class:link',
-        'blockquote': 'class:quote', 'th': 'bold',
+        'strong': 'bold',
+        'b': 'bold',
+        'em': 'italic',
+        'i': 'italic',
+        'code': 'class:code',
+        'pre': 'class:code',
+        'a': 'underline class:link',
+        'blockquote': 'class:quote',
+        'th': 'bold',
         **{f'h{i}': 'bold class:heading' for i in range(1, 7)},
     }
 
@@ -66,7 +72,9 @@ class MarkdownFragments(HTMLParser):
             self.language = ''
             self.code = []
         if tag == 'code' and self.pre:
-            self.language = next((value[9:] for value in dict(attrs).get('class', '').split() if value.startswith('language-')), '')
+            self.language = next(
+                (value[9:] for value in dict(attrs).get('class', '').split() if value.startswith('language-')), ''
+            )
         if tag in self.styles:
             self.stack.append(tag)
 
@@ -81,7 +89,10 @@ class MarkdownFragments(HTMLParser):
             except ClassNotFound:
                 self.fragments.append(('class:code', code))
             else:
-                self.fragments.extend(('class:' + pygments_token_to_classname(token), value) for _, token, value in lexer.get_tokens_unprocessed(code))
+                self.fragments.extend(
+                    ('class:' + pygments_token_to_classname(token), value)
+                    for _, token, value in lexer.get_tokens_unprocessed(code)
+                )
         if tag in ('ul', 'ol') and self.lists:
             self.lists.pop()
         if tag in ('p', 'pre', 'blockquote', 'table') or tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6'):
@@ -138,12 +149,14 @@ def wrap_fragments(fragments, width):
                 cells += size
     return rows
 
+
 def align_tables(source):
     """Render HTML tables as padded plain-text blocks, preserving cell text."""
+
     def table(match):
         rows = []
-        for row in re.findall(r'<tr\b[^>]*>(.*?)</tr>', match.group(), re.S):
-            cells = re.findall(r'<t[dh]\b[^>]*>(.*?)</t[dh]>', row, re.S)
+        for row in re.findall(r'<tr\b[^>]*>(.*?)</tr>', match.group(), re.DOTALL):
+            cells = re.findall(r'<t[dh]\b[^>]*>(.*?)</t[dh]>', row, re.DOTALL)
             rows.append([' '.join(unescape(re.sub(r'<[^>]+>', '', cell)).split()) for cell in cells])
         if not rows:
             return match.group()
@@ -152,11 +165,13 @@ def align_tables(source):
         lines = []
         for index, row in enumerate(rows):
             cells = [row[i] if i < len(row) else '' for i in range(count)]
-            lines.append(' │ '.join(cell + ' ' * (width - get_cwidth(cell)) for cell, width in zip(cells, widths)))
+            lines.append(' │ '.join(cell + ' ' * (width - get_cwidth(cell)) for cell, width in zip(cells, widths, strict=False)))
             if index == 0:
                 lines.append('─┼─'.join('─' * width for width in widths))
         return '<pre><code>' + escape('\n'.join(lines)) + '</code></pre>'
-    return re.sub(r'<table\b[^>]*>.*?</table>', table, source, flags=re.S)
+
+    return re.sub(r'<table\b[^>]*>.*?</table>', table, source, flags=re.DOTALL)
+
 
 def wrap_prose(fragments, width, *, wrap_code=True):
     """Prefer word boundaries for prose; keep code and table rows literal."""
@@ -192,10 +207,11 @@ def wrap_prose(fragments, width, *, wrap_code=True):
         rows.extend(wrap_fragments(output, width))
     return rows
 
+
 def clip_fragments(row, offset, width, query=''):
     """Clip by terminal cells and highlight literal search matches."""
     text = ''.join(value for _, value in row)
-    matches = list(re.finditer(re.escape(query), text, re.I)) if query else []
+    matches = list(re.finditer(re.escape(query), text, re.IGNORECASE)) if query else []
     result = []
     position = cells = 0
     for style, value in row:
@@ -213,6 +229,6 @@ def clip_fragments(row, offset, width, query=''):
 
 def code_blocks(text):
     """Extract fenced code blocks in source order."""
-    return [match.group(2) for match in re.finditer(
-        r'^ {0,3}(`{3,}|~{3,})[^\n]*\n(.*?)^ {0,3}\1[ \t]*$', text, re.M | re.S
-    )]
+    return [
+        match.group(2) for match in re.finditer(r'^ {0,3}(`{3,}|~{3,})[^\n]*\n(.*?)^ {0,3}\1[ \t]*$', text, re.MULTILINE | re.DOTALL)
+    ]

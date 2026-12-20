@@ -5,11 +5,15 @@ from charla.history import decode_history, encode_history, limit_history
 
 
 def test_legacy_history():
-    history = decode_history({'messages': [
-        {'role': 'system', 'text': 'Be concise.'},
-        {'role': 'user', 'text': 'Hello'},
-        {'role': 'assistant', 'text': 'Hi'},
-    ]})
+    history = decode_history(
+        {
+            'messages': [
+                {'role': 'system', 'text': 'Be concise.'},
+                {'role': 'user', 'text': 'Hello'},
+                {'role': 'assistant', 'text': 'Hi'},
+            ]
+        }
+    )
     assert isinstance(history[0], ModelRequest)
     assert isinstance(history[1], ModelResponse)
 

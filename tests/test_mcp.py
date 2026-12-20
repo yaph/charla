@@ -6,14 +6,20 @@ from pydantic_ai import ModelRetry
 from charla.mcp import build_mcp_servers
 
 
-@pytest.mark.parametrize('settings', [
-    [], {'bad-name': {'command': 'python'}},
-    {'local': {}}, {'local': {'command': 'python', 'url': 'https://example.org/mcp'}},
-    {'local': {'command': ''}}, {'local': {'command': 'python', 'args': 'script.py'}},
-    {'remote': {'url': 'file:///tmp/server'}},
-    {'remote': {'url': 'https://example.org/mcp', 'headers': {'key': 1}}},
-    {'local': {'command': 'python', 'unexpected': True}},
-])
+@pytest.mark.parametrize(
+    'settings',
+    [
+        [],
+        {'bad-name': {'command': 'python'}},
+        {'local': {}},
+        {'local': {'command': 'python', 'url': 'https://example.org/mcp'}},
+        {'local': {'command': ''}},
+        {'local': {'command': 'python', 'args': 'script.py'}},
+        {'remote': {'url': 'file:///tmp/server'}},
+        {'remote': {'url': 'https://example.org/mcp', 'headers': {'key': 1}}},
+        {'local': {'command': 'python', 'unexpected': True}},
+    ],
+)
 def test_invalid_config(settings):
     async def approve(_name, _args):
         return True

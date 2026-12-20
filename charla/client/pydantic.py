@@ -5,21 +5,23 @@ from typing import Any
 from pydantic_ai import Agent, BinaryContent, RunContext
 from pydantic_ai.exceptions import AgentRunError, UserError
 from pydantic_ai.messages import (
-    AgentStreamEvent, FunctionToolCallEvent, FunctionToolResultEvent,
-    ModelMessage, UserContent,
+    AgentStreamEvent,
+    FunctionToolCallEvent,
+    FunctionToolResultEvent,
+    ModelMessage,
+    UserContent,
 )
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.ollama import OllamaProvider
+from pydantic_ai.usage import UsageLimits
 
 from charla.client import ClientError
-from charla.tools import build_tools
+from charla.history import FORMAT_VERSION, decode_history, encode_history, limit_history
 from charla.mcp import build_mcp_servers
-from pydantic_ai.usage import UsageLimits
-from charla.history import decode_history, encode_history, FORMAT_VERSION, limit_history
+from charla.tools import build_tools
 
 
 class PydanticAIClient:
-
     def __init__(self, model: str, *, provider: str, **kwargs):
         self.model = model
         self.system = kwargs.get('system') or ''
@@ -39,12 +41,16 @@ class PydanticAIClient:
             self.mcp_servers = build_mcp_servers(kwargs.get('mcp_servers', {}), approve)
             self.has_tools = bool(self.tools or self.mcp_servers)
             if provider == 'ollama':
-                self.agent = Agent(OpenAIChatModel(
-                    model,
-                    provider=OllamaProvider(
-                        base_url=os.getenv('OLLAMA_BASE_URL', 'http://127.0.0.1:11434/v1'),
+                self.agent = Agent(
+                    OpenAIChatModel(
+                        model,
+                        provider=OllamaProvider(
+                            base_url=os.getenv('OLLAMA_BASE_URL', 'http://127.0.0.1:11434/v1'),
+                        ),
                     ),
-                ), tools=self.tools, toolsets=self.mcp_servers)
+                    tools=self.tools,
+                    toolsets=self.mcp_servers,
+                )
             else:
                 self.agent = Agent(f'{provider}:{model}', tools=self.tools, toolsets=self.mcp_servers)
         except (UserError, ValueError, ImportError, OSError) as err:
@@ -71,8 +77,12 @@ class PydanticAIClient:
         }
 
     async def generate_async(
-        self, prompt: str, *, on_chunk: Callable[[str], None] | None = None,
-        attachment: BinaryContent | None = None, attachment_name: str = '',
+        self,
+        prompt: str,
+        *,
+        on_chunk: Callable[[str], None] | None = None,
+        attachment: BinaryContent | None = None,
+        attachment_name: str = '',
         on_tool: Callable[[str, str], None] | None = None,
     ) -> str:
         user_prompt: str | list[UserContent] = [prompt, attachment] if attachment is not None else prompt
@@ -82,7 +92,8 @@ class PydanticAIClient:
         activity: list[str] = []
 
         async def handle_events(
-            _ctx: RunContext[Any], events: AsyncIterable[AgentStreamEvent],
+            _ctx: RunContext[Any],
+            events: AsyncIterable[AgentStreamEvent],
         ) -> None:
             async for event in events:
                 if isinstance(event, FunctionToolCallEvent):
@@ -99,18 +110,24 @@ class PydanticAIClient:
         try:
             if on_chunk is None:
                 run_result = await self.agent.run(
-                    user_prompt, message_history=history, instructions=instructions, usage_limits=limits,
+                    user_prompt,
+                    message_history=history,
+                    instructions=instructions,
+                    usage_limits=limits,
                     event_stream_handler=handle_events if self.has_tools else None,
                 )
                 text, messages = run_result.output, run_result.new_messages()
             else:
                 async with self.agent.run_stream(
-                    user_prompt, message_history=history, instructions=instructions, usage_limits=limits,
+                    user_prompt,
+                    message_history=history,
+                    instructions=instructions,
+                    usage_limits=limits,
                     event_stream_handler=handle_events if self.has_tools else None,
                 ) as stream_result:
                     text = ''
                     async for current in stream_result.stream_text(debounce_by=None):
-                        on_chunk(current[len(text):])
+                        on_chunk(current[len(text) :])
                         text = current
                     messages = stream_result.new_messages()
         except (AgentRunError, UserError) as err:
@@ -127,8 +144,10 @@ class PydanticAIClient:
     def record_response(self, prompt: str, output: str, messages: list[ModelMessage]) -> str:
         text = output.strip()
         self.native_history.extend(messages)
-        self.message_history.extend([
-            {'role': 'user', 'text': prompt},
-            {'role': 'assistant', 'text': text},
-        ])
+        self.message_history.extend(
+            [
+                {'role': 'user', 'text': prompt},
+                {'role': 'assistant', 'text': text},
+            ]
+        )
         return text

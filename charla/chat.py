@@ -8,10 +8,11 @@ from pathlib import Path
 
 import httpx
 from html2text import html2text
+
 from charla import client, config, ui
 from charla.client.pydantic import PydanticAIClient
-from charla.history import decode_history
 from charla.fullscreen import run_fullscreen
+from charla.history import decode_history
 
 
 def get_chat_path(argv: argparse.Namespace) -> Path:
@@ -41,7 +42,9 @@ def get_content(location: str) -> str:
             resp = httpx.get(location, follow_redirects=True)
             resp.raise_for_status()
             content = (
-                html2text(resp.text, baseurl=location) if resp.headers.get('content-type', '').split(';')[0].strip().lower() == 'text/html' else resp.text
+                html2text(resp.text, baseurl=location)
+                if resp.headers.get('content-type', '').split(';')[0].strip().lower() == 'text/html'
+                else resp.text
             )
         except httpx.HTTPError:
             return ''
@@ -103,6 +106,7 @@ def run(argv: argparse.Namespace) -> None:
             api_client.restore(previous_chat)
         except (ValueError, KeyError, TypeError) as err:
             sys.exit(f'Error: Invalid chat file: {err}')
+
     async def session():
         if api_client.mcp_servers:
             async with api_client.agent:
@@ -138,5 +142,3 @@ def save(chat_file: Path, api_client: PydanticAIClient) -> None:
     temporary = chat_file.with_suffix(chat_file.suffix + '.tmp')
     temporary.write_text(json.dumps(api_client.serialize()), encoding='utf-8')
     temporary.replace(chat_file)
-
-

@@ -1,16 +1,17 @@
 """Configured MCP servers with explicit per-call approval."""
 
 import json
-from urllib.parse import urlsplit
 from collections.abc import Awaitable, Callable
 from typing import Any
+from urllib.parse import urlsplit
 
 from pydantic_ai import ModelRetry, RunContext
 from pydantic_ai.mcp import MCPServerStdio, MCPServerStreamableHTTP
 
 
 def build_mcp_servers(
-    settings: dict, approve: Callable[[str, str], Awaitable[bool]],
+    settings: dict,
+    approve: Callable[[str, str], Awaitable[bool]],
 ) -> list[MCPServerStdio | MCPServerStreamableHTTP]:
     if not isinstance(settings, dict):
         message = 'mcp_servers must be an object'
@@ -18,12 +19,14 @@ def build_mcp_servers(
     servers: list[MCPServerStdio | MCPServerStreamableHTTP] = []
 
     def approval_handler(server_name: str):
-        async def process(_ctx: RunContext[Any], call_tool: Callable[..., Awaitable[Any]],
-                          name: str, args: dict[str, Any]) -> Any:
+        async def process(
+            _ctx: RunContext[Any], call_tool: Callable[..., Awaitable[Any]], name: str, args: dict[str, Any]
+        ) -> Any:
             if not await approve(f'{server_name}:{name}', json.dumps(args, ensure_ascii=False)):
                 message = 'MCP tool access denied by user.'
                 raise ModelRetry(message)
             return await call_tool(name, args)
+
         return process
 
     for name, spec in settings.items():
@@ -66,13 +69,22 @@ def build_mcp_servers(
                 raise ValueError(message)
         handler = approval_handler(name)
         if 'command' in spec:
-            servers.append(MCPServerStdio(
-                spec['command'], args=spec.get('args', []), env=spec.get('env'),
-                tool_prefix=name, process_tool_call=handler,
-            ))
+            servers.append(
+                MCPServerStdio(
+                    spec['command'],
+                    args=spec.get('args', []),
+                    env=spec.get('env'),
+                    tool_prefix=name,
+                    process_tool_call=handler,
+                )
+            )
         else:
-            servers.append(MCPServerStreamableHTTP(
-                spec['url'], headers=spec.get('headers'),
-                tool_prefix=name, process_tool_call=handler,
-            ))
+            servers.append(
+                MCPServerStreamableHTTP(
+                    spec['url'],
+                    headers=spec.get('headers'),
+                    tool_prefix=name,
+                    process_tool_call=handler,
+                )
+            )
     return servers

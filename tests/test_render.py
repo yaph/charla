@@ -1,7 +1,5 @@
-from charla.render import wrap_prose
-from charla.render import clip_fragments, code_blocks
-from charla.render import render_markdown, wrap_fragments
 from charla.fullscreen import Conversation
+from charla.render import clip_fragments, code_blocks, render_markdown, wrap_fragments, wrap_prose
 
 
 def test_markdown_styles():
@@ -23,6 +21,7 @@ def test_navigation():
     pane.jump(-1)
     assert pane.top == 0
 
+
 def test_highlighting():
     fragments = render_markdown('```python\nreturn 42\n```')
     assert any('pygments.keyword' in style and text == 'return' for style, text in fragments)
@@ -36,6 +35,7 @@ def test_table_alignment():
 def test_word_wrap():
     rows = wrap_prose([('', 'hello world')], 8)
     assert [''.join(text for _, text in row).strip() for row in rows] == ['hello', 'world']
+
 
 def test_clip_and_code_blocks():
     assert ''.join(text for _, text in clip_fragments([('', 'abcdef')], 2, 3)) == 'cde'
