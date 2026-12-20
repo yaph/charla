@@ -199,9 +199,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     discovery_task: asyncio.Task | None = None
     approved_calls: set[tuple[str, str]] = set()
     approval_call: tuple[str, str] | None = None
-    approval_view = TextArea(
-        read_only=True, scrollbar=True, wrap_lines=True, height=Dimension(min=1, preferred=8)
-    )
+    approval_view = TextArea(read_only=True, scrollbar=True, wrap_lines=True, height=Dimension(min=1, preferred=8))
 
     async def approve_tool(name: str, argument: str) -> bool:
         nonlocal approval, approval_text, approval_call
@@ -396,7 +394,11 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         status = 'Preparing prompt'
         task = app.create_background_task(submit(text, location))
 
-    @bindings.add('enter', filter=Condition(lambda: approval is None and (not multiline or opening or searching or copying)), eager=True)
+    @bindings.add(
+        'enter',
+        filter=Condition(lambda: approval is None and (not multiline or opening or searching or copying)),
+        eager=True,
+    )
     @bindings.add('escape', 'enter', filter=Condition(lambda: approval is None))
     def send(_event):
         accept()
@@ -546,7 +548,12 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     @bindings.add('escape', 'i')
     def show_tool_inspector(_event):
         nonlocal inspecting_tools, discovery_task, status
-        if task is None and (discovery_task is None or discovery_task.done()) and not inspecting_tools and approval is None:
+        if (
+            task is None
+            and (discovery_task is None or discovery_task.done())
+            and not inspecting_tools
+            and approval is None
+        ):
             inspecting_tools = True
             status = 'Discovering tools'
             approval_view.buffer.set_document(Document('Discovering tools…'), bypass_readonly=True)
@@ -598,7 +605,11 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             ConditionalContainer(
                 HSplit(
                     [
-                        Window(height=1, content=FormattedTextControl(lambda: approval_text or 'Available tools | Esc: close'), style='class:status'),
+                        Window(
+                            height=1,
+                            content=FormattedTextControl(lambda: approval_text or 'Available tools | Esc: close'),
+                            style='class:status',
+                        ),
                         approval_view,
                     ]
                 ),
