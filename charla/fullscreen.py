@@ -676,7 +676,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
 
     @bindings.add('c-c')
     def cancel(event):
-        nonlocal searching, copying, selecting_model, selecting_session
+        nonlocal searching, copying, selecting_model, selecting_session, status
         if selecting_session:
             selecting_session = False
             prompt.buffer.reset()
