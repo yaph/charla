@@ -196,6 +196,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     approval: asyncio.Future[bool] | None = None
     approval_text = ''
     inspecting_tools = False
+    discovery_task: asyncio.Task | None = None
     approved_calls: set[tuple[str, str]] = set()
     approval_call: tuple[str, str] | None = None
     approval_view = TextArea(
@@ -507,10 +508,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             approval.set_result(False)
 
     async def inspect_tools():
-        nonlocal inspecting_tools, status
-        inspecting_tools = True
-        status = 'Discovering tools'
-        app.invalidate()
+        nonlocal inspecting_tools, status, discovery_task
         try:
             detail = await api_client.describe_tools()
             if not inspecting_tools:
@@ -522,17 +520,25 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             inspecting_tools = False
             status = f'Tool discovery failed: {err}'
         finally:
+            discovery_task = None
             app.invalidate()
 
     @bindings.add('escape', 'i')
     def show_tool_inspector(_event):
-        if task is None and not inspecting_tools and approval is None:
-            app.create_background_task(inspect_tools())
+        nonlocal inspecting_tools, discovery_task, status
+        if task is None and (discovery_task is None or discovery_task.done()) and not inspecting_tools and approval is None:
+            inspecting_tools = True
+            status = 'Discovering tools'
+            approval_view.buffer.set_document(Document('Discovering tools…'), bypass_readonly=True)
+            app.layout.focus(approval_view)
+            discovery_task = app.create_background_task(inspect_tools())
 
     @bindings.add('escape', filter=Condition(lambda: inspecting_tools), eager=True)
     def close_tool_inspector(_event):
         nonlocal inspecting_tools, status
         inspecting_tools = False
+        if discovery_task is not None:
+            discovery_task.cancel()
         app.layout.focus(prompt)
         status = 'Ready'
 
@@ -546,7 +552,9 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     @bindings.add('c-c')
     def cancel(event):
         nonlocal searching, copying
-        if approval is not None and task is not None:
+        if inspecting_tools:
+            close_tool_inspector(event)
+        elif approval is not None and task is not None:
             task.cancel()
         elif searching or copying:
             searching = copying = False
@@ -559,7 +567,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
 
     @bindings.add('c-d')
     def quit_chat(event):
-        if task is None:
+        if task is None and not inspecting_tools:
             event.app.exit()
 
     root = HSplit(

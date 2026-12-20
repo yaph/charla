@@ -1,4 +1,5 @@
 import asyncio
+from types import SimpleNamespace
 
 from pydantic_ai import Agent
 from pydantic_ai.messages import ModelResponse, TextPart, ToolReturnPart
@@ -76,3 +77,23 @@ def test_tool_execution(monkeypatch):
     )
     assert len(chunks) > 1
     assert client.message_history[-1]['tool_activity']
+
+
+def test_tool_discovery(monkeypatch):
+    async def list_tools():
+        return [SimpleNamespace(name='example_tool', description='Example description')]
+
+    async def unavailable():
+        raise OSError
+
+    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _, **_kwargs: Agent(TestModel()))
+    client = PydanticAIClient('example', provider='openai', tools=['calculate'])
+    monkeypatch.setattr(client, 'mcp_names', ['local', 'offline'])
+    monkeypatch.setattr(
+        client, 'mcp_servers', [SimpleNamespace(list_tools=list_tools), SimpleNamespace(list_tools=unavailable)]
+    )
+    description = asyncio.run(client.describe_tools())
+    assert 'calculate' in description
+    assert 'example_tool: Example description' in description
+    assert 'offline: discovery failed (OSError)' in description
+    assert not client.native_history
