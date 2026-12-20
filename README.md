@@ -64,6 +64,14 @@ The previous `--think` option is temporarily unsupported.
 
 You can set a default model in your user settings file.
 
+## Streaming responses
+
+Use `charla --stream -m gpt-oss` to display text as it arrives.
+Set `"stream": true` in your settings to enable streaming by default,
+or use `--no-stream` to override it. Streaming displays plain text;
+the default non-streaming mode retains Markdown rendering. Only completed
+responses are saved to chat history.
+
 ## Chat storage
 
 New chat files use format version 2, retaining the readable text transcript
@@ -110,7 +118,7 @@ Output of `charla -h` with information on all available command line options.
 ```text
 usage: charla [-h] [--model MODEL] [--chats-path CHATS_PATH] [--continue-chat CONTINUE_CHAT]
                              [--prompt-history PROMPT_HISTORY] [--provider PROVIDER] [--message-limit MESSAGE_LIMIT]
-                             [--multiline] [--system-prompt SYSTEM_PROMPT] [--think {true,false,low,medium,high}] [--version]
+                             [--multiline] [--stream | --no-stream] [--system-prompt SYSTEM_PROMPT] [--think {true,false,low,medium,high}] [--version]
                              {convert,settings} ...
 
 Chat with language models.
@@ -134,6 +142,8 @@ options:
   --message-limit MESSAGE_LIMIT
                         Maximum number of messages to use for context.
   --multiline           Use multiline mode.
+  --stream, --no-stream
+                        Stream responses as plain text.
   --system-prompt SYSTEM_PROMPT, -sp SYSTEM_PROMPT
                         File that contains system prompt to use.
   --think {true,false,low,medium,high}

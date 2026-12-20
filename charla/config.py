@@ -15,6 +15,7 @@ default_settings: dict = {
     'multiline': False,
     'prompt_history': user_cache_dir(appname=NAME) + '/prompt-history.txt',
     'provider': PROVIDER_NAMES[0],
+    'stream': False,
     'system_prompt': '',
     'think': None,
 }

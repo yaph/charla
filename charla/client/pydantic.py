@@ -1,4 +1,6 @@
+import asyncio
 import os
+from collections.abc import Callable
 
 from pydantic_ai import Agent
 from pydantic_ai.exceptions import AgentRunError, UserError
@@ -71,8 +73,37 @@ class PydanticAIClient(Client):
         except (AgentRunError, UserError) as err:
             raise ClientError(str(err)) from err
 
-        text = result.output.strip()
-        self.native_history.extend(result.new_messages())
+        return self.record_response(prompt, result.output, result.new_messages())
+
+    def generate_stream(self, prompt: str, on_chunk: Callable[[str], None]) -> str:
+        """Stream text and commit history only after successful completion."""
+        async def run() -> tuple[str, list[ModelMessage]]:
+            async with self.agent.run_stream(
+                prompt,
+                message_history=self.model_history(),
+                instructions=self.system or None,
+            ) as result:
+                previous = ''
+                async for text in result.stream_text(debounce_by=None):
+                    on_chunk(text[len(previous):])
+                    previous = text
+                return previous, result.new_messages()
+
+        try:
+            # Reuse the event loop used by Pydantic AI's synchronous client.
+            loop = asyncio.get_event_loop()
+        except RuntimeError:
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+        try:
+            text, messages = loop.run_until_complete(run())
+        except (AgentRunError, UserError) as err:
+            raise ClientError(str(err)) from err
+        return self.record_response(prompt, text, messages)
+
+    def record_response(self, prompt: str, output: str, messages: list[ModelMessage]) -> str:
+        text = output.strip()
+        self.native_history.extend(messages)
         self.message_history.extend([
             {'role': 'user', 'text': prompt},
             {'role': 'assistant', 'text': text},

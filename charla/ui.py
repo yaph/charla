@@ -45,3 +45,8 @@ def print_message(role: str, text: str) -> None:
         case 'system':
             print(f'{t_system}\n')
             print_md(text)
+
+
+def print_chunk(text: str) -> None:
+    """Print streamed text without interpreting terminal control sequences."""
+    print(''.join(char for char in text if char.isprintable() or char in '\n\t'), end='', flush=True)

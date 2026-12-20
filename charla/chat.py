@@ -177,7 +177,13 @@ def run(argv: argparse.Namespace) -> None:
             print(f'\n{ui.t_response}\n')
 
             try:
-                response = api_client.generate(user_input)
+                if argv.stream:
+                    try:
+                        response = api_client.generate_stream(user_input, ui.print_chunk)
+                    finally:
+                        print()
+                else:
+                    response = api_client.generate(user_input)
             except client.ClientError as err:
                 ui.print_error(str(err))
                 if err.label == 'service':
@@ -187,11 +193,12 @@ def run(argv: argparse.Namespace) -> None:
                 ui.print_error(str(err))
                 terminate(chat_file, api_client)
 
-            try:
-                ui.print_md(response)
-            except (AttributeError, ExpatError):
-                ui.print_html('<ansired>Raw response:</ansired>')
-                print(response)
+            if not argv.stream:
+                try:
+                    ui.print_md(response)
+                except (AttributeError, ExpatError):
+                    ui.print_html('<ansired>Raw response:</ansired>')
+                    print(response)
             print()
             save(chat_file, api_client)
 
