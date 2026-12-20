@@ -21,7 +21,7 @@ from pydantic_ai.messages import (
 from pydantic_ai.models import infer_model
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.ollama import OllamaProvider
-from pydantic_ai.usage import UsageLimits
+from pydantic_ai.usage import RunUsage, UsageLimits
 
 from charla.client import ClientError
 from charla.history import FORMAT_VERSION, decode_history, encode_history, limit_history
@@ -169,7 +169,7 @@ class PydanticAIClient:
                     event_stream_handler=handle_events if self.has_tools else None,
                 )
                 text, messages = run_result.output, run_result.new_messages()
-                usage = run_result.usage
+                usage: RunUsage = run_result.usage
                 if callable(usage) and not hasattr(usage, 'input_tokens'):
                     usage = usage()
             else:
