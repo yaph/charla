@@ -37,7 +37,8 @@ dependencies = [
   "markdown",
   "platformdirs",
   "prompt_toolkit",
-    "pygments>=2.15",
+  "pygments>=2.15",
+  "pyperclip>=1.9",
 ]
 
 [project.scripts]

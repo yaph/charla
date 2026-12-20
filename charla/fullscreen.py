@@ -17,7 +17,8 @@ from prompt_toolkit.data_structures import Point
 from prompt_toolkit.styles import Style, merge_styles, style_from_pygments_cls
 from pygments.styles import get_style_by_name
 from pygments.util import ClassNotFound
-from prompt_toolkit.clipboard import ClipboardData
+from prompt_toolkit.clipboard import ClipboardData, InMemoryClipboard
+import pyperclip
 from prompt_toolkit.mouse_events import MouseEventType
 from prompt_toolkit.utils import get_cwidth
 from prompt_toolkit.widgets import TextArea
@@ -239,6 +240,29 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             task = None
             app.invalidate()
 
+    def copy_text(text):
+        nonlocal status
+        app.clipboard.set_data(ClipboardData(text))
+        try:
+            pyperclip.copy(text)
+        except (pyperclip.PyperclipException, OSError):
+            status = 'System clipboard unavailable; copied internally (Ctrl+Y)'
+        else:
+            status = 'Copied to system clipboard'
+
+    @bindings.add('c-y', eager=True)
+    def paste(_event):
+        nonlocal status
+        try:
+            text = pyperclip.paste()
+        except (pyperclip.PyperclipException, OSError):
+            text = app.clipboard.get_data().text
+        if text:
+            prompt.buffer.insert_text(text.replace('\r\n', '\n').replace('\r', '\n'))
+            status = 'Pasted from clipboard'
+        else:
+            status = 'Clipboard is empty'
+
     def accept():
         nonlocal opening, location, task, status, searching, copying
         text = prompt.text
@@ -253,8 +277,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
                     number = int(text)
                     if not 1 <= number <= len(blocks):
                         raise ValueError()
-                    app.clipboard.set_data(ClipboardData(blocks[number - 1]))
-                    status = 'Code copied to application clipboard (Ctrl+Y to paste)'
+                    copy_text(blocks[number - 1])
                 except ValueError:
                     status = 'Invalid code block number'
             searching = copying = False
@@ -362,8 +385,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         nonlocal status
         index = conversation.current_message()
         if index is not None:
-            app.clipboard.set_data(ClipboardData(messages[index]['text']))
-            status = 'Message copied to application clipboard (Ctrl+Y to paste)'
+            copy_text(messages[index]['text'])
 
     @bindings.add('escape', 'b')
     def copy_block(_event):
@@ -421,6 +443,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         key_bindings=bindings,
         full_screen=True,
         mouse_support=True,
+        clipboard=InMemoryClipboard(),
         style=merge_styles([syntax_style, Style.from_dict({'role': 'bold ansigreen', 'status': 'reverse', 'separator': 'ansigray', 'code': 'ansicyan', 'heading': 'ansigreen', 'link': 'ansiblue', 'quote': 'italic ansigray'})]),
     )
     await app.run_async()

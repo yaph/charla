@@ -79,7 +79,9 @@ word-aware prose wrapping. Wide tables and code lines scroll horizontally with A
 Alt+/ searches visible conversation text; Alt+N/P finds next/previous matches.
 Alt+C copies the message at the top of the viewport, and Alt+B selects a
 numbered fenced code block from that message. Copy uses the application
-clipboard (Ctrl+Y pastes into the prompt), not the system clipboard.
+clipboard as a fallback and the system clipboard via pyperclip.
+Ctrl+Y explicitly pastes into the prompt. On Linux, install wl-clipboard
+(Wayland) or xclip/xsel (X11) if system clipboard access is unavailable.
 Alt+R preserves the approximate position within the current message.
 Set the highlighting theme with `--syntax-theme monokai` or the
 `syntax_theme` setting. Unknown themes fall back to default. Streaming
