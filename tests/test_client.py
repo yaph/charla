@@ -1,11 +1,14 @@
 import asyncio
 from types import SimpleNamespace
 
+import httpx
+import pytest
 from pydantic_ai import Agent
 from pydantic_ai.messages import ModelResponse, TextPart, ToolReturnPart
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 from pydantic_ai.models.test import TestModel
 
+from charla.client import ClientError
 from charla.client.pydantic import PydanticAIClient
 
 
@@ -97,3 +100,32 @@ def test_tool_discovery(monkeypatch):
     assert 'example_tool: Example description' in description
     assert 'offline: discovery failed (OSError)' in description
     assert not client.native_history
+
+
+@pytest.mark.parametrize('error', [httpx.ConnectError('offline'), httpx.ReadTimeout('timeout')])
+def test_failed_request_preserves_history(monkeypatch, error):
+    def model(_messages, _info):
+        raise error
+
+    monkeypatch.setattr(
+        'charla.client.pydantic.Agent', lambda _, **kwargs: Agent(FunctionModel(model), **kwargs)
+    )
+    client = PydanticAIClient('example', provider='openai')
+    before = client.serialize()
+    with pytest.raises(ClientError, match=r'Model (connection failed|request timed out)'):
+        asyncio.run(client.generate_async('hello'))
+    assert client.serialize() == before
+
+
+def test_cancelled_request_preserves_history(monkeypatch):
+    async def model(_messages, _info):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(
+        'charla.client.pydantic.Agent', lambda _, **kwargs: Agent(FunctionModel(model), **kwargs)
+    )
+    client = PydanticAIClient('example', provider='openai')
+    before = client.serialize()
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(client.generate_async('hello'))
+    assert client.serialize() == before

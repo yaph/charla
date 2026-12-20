@@ -1,7 +1,9 @@
+import asyncio
 import os
 from collections.abc import AsyncIterable, Awaitable, Callable
 from typing import Any
 
+import httpx
 from pydantic_ai import Agent, BinaryContent, RunContext
 from pydantic_ai.exceptions import AgentRunError, UserError
 from pydantic_ai.messages import (
@@ -25,6 +27,7 @@ from charla.mcp import build_mcp_servers
 from charla.tools import build_tools
 
 MAX_TOOL_PREVIEW = 1000
+DISCOVERY_TIMEOUT = 30
 
 
 class PydanticAIClient:
@@ -73,7 +76,8 @@ class PydanticAIClient:
             lines.append('  None configured')
         for name, server in zip(self.mcp_names, self.mcp_servers, strict=True):
             try:
-                tools = await server.list_tools()
+                async with asyncio.timeout(DISCOVERY_TIMEOUT):
+                    tools = await server.list_tools()
             except Exception as err:  # noqa: BLE001 - report individual discovery failures
                 lines.append(f'  {name}: discovery failed ({type(err).__name__})')
                 continue
@@ -163,6 +167,12 @@ class PydanticAIClient:
                         on_chunk(current[len(text) :])
                         text = current
                     messages = stream_result.new_messages()
+        except httpx.TimeoutException as err:
+            message = 'Model request timed out. Try again.'
+            raise ClientError(message) from err
+        except httpx.RequestError as err:
+            message = f'Model connection failed ({type(err).__name__}). Check the provider connection.'
+            raise ClientError(message) from err
         except (AgentRunError, UserError) as err:
             raise ClientError(str(err)) from err
         output = self.record_response(self.transcript_prompt(prompt, attachment_name), text, messages)
