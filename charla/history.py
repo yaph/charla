@@ -23,10 +23,17 @@ def legacy_history(messages: list[dict]) -> list[ModelMessage]:
 
 
 def decode_history(data: dict) -> list[ModelMessage]:
-    if not isinstance(data, dict) or not isinstance(data.get('messages'), list):
+    if not isinstance(data, dict):
+        message = 'Chat must be a JSON object'
+        raise ValueError(message)
+    version = data.get('version', 1)
+    if version not in (1, FORMAT_VERSION):
+        message = f'Unsupported chat format version: {version}'
+        raise ValueError(message)
+    if not isinstance(data.get('messages', [] if version == FORMAT_VERSION else None), list):
         message = 'Chat must contain a message list'
         raise ValueError(message)
-    for entry in data['messages']:
+    for entry in data.get('messages', []):
         if (
             not isinstance(entry, dict)
             or entry.get('role') not in ('user', 'assistant', 'system')
@@ -34,7 +41,6 @@ def decode_history(data: dict) -> list[ModelMessage]:
         ):
             message = 'Invalid transcript message'
             raise ValueError(message)
-    version = data.get('version', 1)
     if version == 1:
         return legacy_history(data['messages'])
     if version == FORMAT_VERSION:

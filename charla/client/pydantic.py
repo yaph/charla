@@ -18,6 +18,7 @@ from pydantic_ai.messages import (
     TextPartDelta,
     UserContent,
 )
+from pydantic_ai.models import infer_model
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.ollama import OllamaProvider
 from pydantic_ai.usage import UsageLimits
@@ -76,7 +77,7 @@ class PydanticAIClient:
                 ),
             )
         else:
-            self.agent.model = f'{self.provider}:{model}'
+            self.agent.model = infer_model(f'{self.provider}:{model}')
         self.model = model
 
     async def describe_tools(self) -> str:

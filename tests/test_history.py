@@ -37,3 +37,9 @@ def test_tool_turn_round_trip():
 def test_unknown_version():
     with pytest.raises(ValueError, match='Unsupported chat format'):
         decode_history({'version': 99})
+
+
+@pytest.mark.parametrize('data', [[], {'messages': {}}, {'messages': [{'role': 'user', 'text': 42}]}])
+def test_invalid_transcript(data):
+    with pytest.raises(ValueError, match='Chat|transcript'):
+        decode_history(data)

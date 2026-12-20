@@ -50,3 +50,8 @@ def test_search_and_raw_position():
     assert pane.current_message() == 1
     pane.toggle_raw()
     assert pane.current_message() == 1
+
+
+def test_inline_code_wraps_with_prose():
+    rows = wrap_prose(render_markdown('Use `code` in a sentence.'), 10, wrap_code=False)
+    assert all(len(''.join(text for _, text in row)) <= 10 for row in rows)
