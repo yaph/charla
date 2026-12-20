@@ -75,7 +75,7 @@ def build_tools(names, root=None):
         """List up to 200 entries in a directory relative to the configured tool root."""
         try:
             target = resolve(path)
-            entries = []
+            entries: list[str] = []
             for entry in target.iterdir():
                 if len(entries) >= MAX_ENTRIES:
                     break
