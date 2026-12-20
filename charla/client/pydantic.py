@@ -9,6 +9,8 @@ from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.ollama import OllamaProvider
 
 from charla.client import Client, ClientError
+from charla.tools import build_tools
+from pydantic_ai.usage import UsageLimits
 from charla.history import decode_history, encode_history, FORMAT_VERSION, legacy_history, limit_history
 
 
@@ -25,16 +27,17 @@ class PydanticAIClient(Client):
         if system := kwargs.get('system'):
             self.add_message(role='system', text=system)
         try:
+            self.tools = build_tools(kwargs.get('tools'), kwargs.get('tool_root'))
             if provider == 'ollama':
                 self.agent = Agent(OpenAIChatModel(
                     model,
                     provider=OllamaProvider(
                         base_url=os.getenv('OLLAMA_BASE_URL', 'http://127.0.0.1:11434/v1'),
                     ),
-                ))
+                ), tools=self.tools)
             else:
-                self.agent = Agent(f'{provider}:{model}')
-        except (UserError, ValueError, ImportError) as err:
+                self.agent = Agent(f'{provider}:{model}', tools=self.tools)
+        except (UserError, ValueError, ImportError, OSError) as err:
             raise ClientError(str(err)) from err
 
     def add_context(self, *, role: str, text: str):
@@ -69,10 +72,14 @@ class PydanticAIClient(Client):
     ) -> str:
         user_prompt = [prompt, attachment] if attachment is not None else prompt
         options = dict(message_history=self.model_history(), instructions=self.system or None)
+        if self.tools:
+            options['usage_limits'] = UsageLimits(request_limit=10, tool_calls_limit=20)
         try:
-            if on_chunk is None:
+            if on_chunk is None or self.tools:
                 result = await self.agent.run(user_prompt, **options)
                 text, messages = result.output, result.new_messages()
+                if on_chunk is not None:
+                    on_chunk(text)
             else:
                 async with self.agent.run_stream(user_prompt, **options) as result:
                     text = ''

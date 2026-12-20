@@ -130,6 +130,8 @@ def run(argv: argparse.Namespace) -> None:
             system=system_prompt,
             message_limit=argv.message_limit,
             think=argv.think,
+            tools=argv.tools,
+            tool_root=argv.tool_root,
         )
     except client.ClientError as err:
         sys.exit(f'Error: {err}')

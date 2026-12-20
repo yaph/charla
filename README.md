@@ -91,6 +91,31 @@ and Alt+Home/End jumps to the beginning/end. Use Shift with mouse selection
 if your terminal supports bypassing application mouse capture.
 Use `--no-fullscreen` or set `"fullscreen": false` for the original interface.
 
+## Model tools
+
+Tools are disabled by default. Enable basic arithmetic with:
+
+```console
+charla -m ministral-3 --tools calculate
+```
+
+To allow a compatible model to read UTF-8 files and list directories:
+
+```console
+charla -m ministral-3 --tools calculate read_file list_directory --tool-root ./shared
+```
+
+Only grant access to a directory whose contents you are willing to send to
+the configured model provider. File tools reject paths resolving outside
+the root, limit reads to 64 KiB and directory listings to 200 entries.
+This is a path restriction, not an operating-system sandbox. Tools are
+read-only and execute automatically when enabled; interactive approval is
+not implemented yet. Tool results are saved in native chat history.
+Use settings keys `tools` (list of names) and `tool_root`, or
+`--no-tools` to override configured tools. Tool-enabled runs currently
+buffer the final response even with --stream. Runs are limited to 10
+model requests and 20 tool calls. Model support for tool calling is required.
+
 ## Attachments
 
 Press Ctrl+O, enter a local file path, then enter your prompt. JPEG, PNG,

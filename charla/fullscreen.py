@@ -210,7 +210,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             conversation.streaming = argv.stream
             conversation.anchor = len(messages) - 1
             conversation.follow = follow_new
-            status = 'Generating (Ctrl+C to cancel)'
+            status = 'Generating (tools enabled; Ctrl+C to cancel)' if api_client.tools else 'Generating (Ctrl+C to cancel)'
             app.invalidate()
 
             def chunk(value):
