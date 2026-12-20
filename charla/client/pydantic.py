@@ -44,9 +44,9 @@ class PydanticAIClient:
                     provider=OllamaProvider(
                         base_url=os.getenv('OLLAMA_BASE_URL', 'http://127.0.0.1:11434/v1'),
                     ),
-                ), tools=self.tools, **({'toolsets': self.mcp_servers} if self.mcp_servers else {}))
+                ), tools=self.tools, toolsets=self.mcp_servers)
             else:
-                self.agent = Agent(f'{provider}:{model}', tools=self.tools, **({'toolsets': self.mcp_servers} if self.mcp_servers else {}))
+                self.agent = Agent(f'{provider}:{model}', tools=self.tools, toolsets=self.mcp_servers)
         except (UserError, ValueError, ImportError, OSError) as err:
             raise ClientError(str(err)) from err
 
