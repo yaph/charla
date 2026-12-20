@@ -25,14 +25,14 @@ def legacy_history(messages: list[dict]) -> list[ModelMessage]:
 def decode_history(data: dict) -> list[ModelMessage]:
     if not isinstance(data, dict):
         message = 'Chat must be a JSON object'
-        raise ValueError(message)
+        raise TypeError(message)
     version = data.get('version', 1)
     if version not in (1, FORMAT_VERSION):
         message = f'Unsupported chat format version: {version}'
         raise ValueError(message)
     if not isinstance(data.get('messages', [] if version == FORMAT_VERSION else None), list):
         message = 'Chat must contain a message list'
-        raise ValueError(message)
+        raise TypeError(message)
     for entry in data.get('messages', []):
         if (
             not isinstance(entry, dict)

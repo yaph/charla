@@ -41,5 +41,5 @@ def test_unknown_version():
 
 @pytest.mark.parametrize('data', [[], {'messages': {}}, {'messages': [{'role': 'user', 'text': 42}]}])
 def test_invalid_transcript(data):
-    with pytest.raises(ValueError, match='Chat|transcript'):
+    with pytest.raises((ValueError, TypeError), match=r'Chat|transcript'):
         decode_history(data)
