@@ -64,6 +64,19 @@ The previous `--think` option is temporarily unsupported.
 
 You can set a default model in your user settings file.
 
+## Full-screen interface
+
+Charla uses a full-screen interface by default. New responses are anchored
+at their beginning instead of scrolling automatically as they grow.
+Use Page Up / Page Down to scroll, Alt+Up / Alt+Down for single lines,
+and Alt+F to toggle automatic following. Ctrl+C cancels generation or
+exits when idle. Ctrl+D exits when idle. Ctrl+O attaches a file and
+Alt+M toggles multiline input (Alt+Enter submits).
+
+The full-screen conversation currently displays literal Markdown text.
+Use `--no-fullscreen` or set `"fullscreen": false` for the original
+terminal interface and its Markdown rendering.
+
 ## Attachments
 
 Press Ctrl+O, enter a local file path, then enter your prompt. JPEG, PNG,

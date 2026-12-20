@@ -10,6 +10,7 @@ PROVIDER_NAMES = ['ollama', 'openai', 'anthropic', 'google-gla']
 
 default_settings: dict = {
     'chats_path': user_documents_dir() + f'/{NAME}/chats',
+    'fullscreen': True,
     'message_limit': 20,
     'model': '',
     'multiline': False,

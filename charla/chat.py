@@ -1,4 +1,5 @@
 import argparse
+import asyncio
 import json
 import re
 import sys
@@ -18,6 +19,7 @@ from charla import client, config, ui
 from charla.attachments import load_attachment
 from charla.client.pydantic import PydanticAIClient
 from charla.history import decode_history
+from charla.fullscreen import run_fullscreen
 
 
 def get_chat_path(argv: argparse.Namespace) -> Path:
@@ -135,6 +137,15 @@ def run(argv: argparse.Namespace) -> None:
     # Prompt history used for auto completion.
     history = Path(argv.prompt_history)
     config.mkdir(history.parent, exist_ok=True, parents=True)
+
+    if getattr(argv, 'fullscreen', True):
+        if previous_chat:
+            try:
+                api_client.restore(previous_chat)
+            except (ValueError, KeyError, TypeError) as err:
+                sys.exit(f'Error: Invalid chat file: {err}')
+        asyncio.run(run_fullscreen(argv, api_client, chat_file, get_content, save))
+        return
 
     # Start the chat REPL.
     session = prompt_session(argv)

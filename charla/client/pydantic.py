@@ -63,46 +63,46 @@ class PydanticAIClient(Client):
             'model_messages': encode_history(self.native_history),
         }
 
-    def generate(self, prompt: str, *, attachment: BinaryContent | None = None, attachment_name: str = '') -> str:
+    async def generate_async(
+        self, prompt: str, *, on_chunk: Callable[[str], None] | None = None,
+        attachment: BinaryContent | None = None, attachment_name: str = '',
+    ) -> str:
+        user_prompt = [prompt, attachment] if attachment is not None else prompt
+        options = dict(message_history=self.model_history(), instructions=self.system or None)
         try:
-            result = self.agent.run_sync(
-                [prompt, attachment] if attachment is not None else prompt,
-                message_history=self.model_history(),
-                instructions=self.system or None,
-            )
+            if on_chunk is None:
+                result = await self.agent.run(user_prompt, **options)
+                text, messages = result.output, result.new_messages()
+            else:
+                async with self.agent.run_stream(user_prompt, **options) as result:
+                    text = ''
+                    async for current in result.stream_text(debounce_by=None):
+                        on_chunk(current[len(text):])
+                        text = current
+                    messages = result.new_messages()
         except (AgentRunError, UserError) as err:
             raise ClientError(str(err)) from err
+        return self.record_response(self.transcript_prompt(prompt, attachment_name), text, messages)
 
-        return self.record_response(self.transcript_prompt(prompt, attachment_name), result.output, result.new_messages())
+    def generate(self, prompt: str, *, attachment: BinaryContent | None = None, attachment_name: str = '') -> str:
+        return self.run_sync(self.generate_async(prompt, attachment=attachment, attachment_name=attachment_name))
 
     def generate_stream(
         self, prompt: str, on_chunk: Callable[[str], None], *,
         attachment: BinaryContent | None = None, attachment_name: str = '',
     ) -> str:
-        """Stream text and commit history only after successful completion."""
-        async def run() -> tuple[str, list[ModelMessage]]:
-            async with self.agent.run_stream(
-                prompt,
-                message_history=self.model_history(),
-                instructions=self.system or None,
-            ) as result:
-                previous = ''
-                async for text in result.stream_text(debounce_by=None):
-                    on_chunk(text[len(previous):])
-                    previous = text
-                return previous, result.new_messages()
+        return self.run_sync(self.generate_async(
+            prompt, on_chunk=on_chunk, attachment=attachment, attachment_name=attachment_name,
+        ))
 
+    @staticmethod
+    def run_sync(coroutine) -> str:
         try:
-            # Reuse the event loop used by Pydantic AI's synchronous client.
             loop = asyncio.get_event_loop()
         except RuntimeError:
             loop = asyncio.new_event_loop()
             asyncio.set_event_loop(loop)
-        try:
-            text, messages = loop.run_until_complete(run())
-        except (AgentRunError, UserError) as err:
-            raise ClientError(str(err)) from err
-        return self.record_response(self.transcript_prompt(prompt, attachment_name), text, messages)
+        return loop.run_until_complete(coroutine)
 
     @staticmethod
     def transcript_prompt(prompt: str, attachment_name: str) -> str:
