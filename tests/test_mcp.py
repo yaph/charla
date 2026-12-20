@@ -24,7 +24,7 @@ def test_invalid_config(settings):
     async def approve(_name, _args):
         return True
 
-    with pytest.raises((ValueError, TypeError), match='MCP|mcp_servers'):
+    with pytest.raises((ValueError, TypeError), match=r'MCP|mcp_servers'):
         build_mcp_servers(settings, approve)
 
 

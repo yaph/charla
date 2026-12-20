@@ -28,6 +28,10 @@ from charla.attachments import load_attachment
 from charla.render import clip_fragments, code_blocks, render_markdown, wrap_prose
 
 
+MAX_APPROVAL_DETAIL = 160
+MAX_TOOL_PREVIEW = 1000
+
+
 def wrap_text(text: str, width: int) -> list[str]:
     """Wrap by terminal cell width, preserving whitespace and explicit lines."""
     width = max(1, width)
@@ -198,7 +202,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         async with approval_lock:
             # Reject arguments that cannot be safely displayed in the approval panel.
             detail = f'{name}({argument})'
-            if any(not char.isprintable() for char in detail) or len(detail) > 160:
+            if any(not char.isprintable() for char in detail) or len(detail) > MAX_APPROVAL_DETAIL:
                 return False
             approval = asyncio.get_running_loop().create_future()
             approval_text = f'Alt+Y: allow | Alt+D: deny\n{detail}'
@@ -269,7 +273,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             def tool_event(kind, detail):
                 nonlocal status
                 # Keep the live preview bounded; full results remain in native history.
-                preview = detail[:1000] + ('…' if len(detail) > 1000 else '')
+                preview = detail[:MAX_TOOL_PREVIEW] + ('…' if len(detail) > MAX_TOOL_PREVIEW else '')
                 conversation.tool_activity.append(f'Tool {kind}: {preview}')
                 status = 'Running tool' if kind == 'call' else 'Waiting for model'
                 app.invalidate()

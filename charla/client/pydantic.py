@@ -21,6 +21,9 @@ from charla.mcp import build_mcp_servers
 from charla.tools import build_tools
 
 
+MAX_TOOL_PREVIEW = 1000
+
+
 class PydanticAIClient:
     def __init__(self, model: str, *, provider: str, **kwargs):
         self.model = model
@@ -102,7 +105,7 @@ class PydanticAIClient:
                     kind, detail = 'result', f'{event.result.tool_name}: {event.result.content}'
                 else:
                     continue
-                preview = detail[:1000] + ('…' if len(detail) > 1000 else '')
+                preview = detail[:MAX_TOOL_PREVIEW] + ('…' if len(detail) > MAX_TOOL_PREVIEW else '')
                 activity.append(f'Tool {kind}: {preview}')
                 if on_tool is not None:
                     on_tool(kind, preview)

@@ -12,6 +12,7 @@ from pydantic_ai import ModelRetry
 
 MAX_BYTES = 64 * 1024
 MAX_ENTRIES = 200
+MAX_EXPRESSION_LENGTH = 256
 OPERATORS = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -39,7 +40,7 @@ def calculate(expression: str) -> float:
             raise ValueError(message)
         return value
 
-    if len(expression) > 256:
+    if len(expression) > MAX_EXPRESSION_LENGTH:
         message = 'Expression too long'
         raise ModelRetry(message)
     try:
