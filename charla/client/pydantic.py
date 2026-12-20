@@ -3,7 +3,7 @@ from collections.abc import Callable
 
 from pydantic_ai import Agent, BinaryContent
 from pydantic_ai.exceptions import AgentRunError, UserError
-from pydantic_ai.messages import ModelMessage
+from pydantic_ai.messages import ModelMessage, UserContent
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.ollama import OllamaProvider
 
@@ -62,23 +62,27 @@ class PydanticAIClient:
         self, prompt: str, *, on_chunk: Callable[[str], None] | None = None,
         attachment: BinaryContent | None = None, attachment_name: str = '',
     ) -> str:
-        user_prompt = [prompt, attachment] if attachment is not None else prompt
-        options = dict(message_history=self.model_history(), instructions=self.system or None)
-        if self.tools:
-            options['usage_limits'] = UsageLimits(request_limit=10, tool_calls_limit=20)
+        user_prompt: str | list[UserContent] = [prompt, attachment] if attachment is not None else prompt
+        history = self.model_history()
+        instructions = self.system or None
+        limits = UsageLimits(request_limit=10, tool_calls_limit=20) if self.tools else None
         try:
             if on_chunk is None or self.tools:
-                result = await self.agent.run(user_prompt, **options)
-                text, messages = result.output, result.new_messages()
+                run_result = await self.agent.run(
+                    user_prompt, message_history=history, instructions=instructions, usage_limits=limits,
+                )
+                text, messages = run_result.output, run_result.new_messages()
                 if on_chunk is not None:
                     on_chunk(text)
             else:
-                async with self.agent.run_stream(user_prompt, **options) as result:
+                async with self.agent.run_stream(
+                    user_prompt, message_history=history, instructions=instructions, usage_limits=limits,
+                ) as stream_result:
                     text = ''
-                    async for current in result.stream_text(debounce_by=None):
+                    async for current in stream_result.stream_text(debounce_by=None):
                         on_chunk(current[len(text):])
                         text = current
-                    messages = result.new_messages()
+                    messages = stream_result.new_messages()
         except (AgentRunError, UserError) as err:
             raise ClientError(str(err)) from err
         return self.record_response(self.transcript_prompt(prompt, attachment_name), text, messages)
