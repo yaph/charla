@@ -244,6 +244,26 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     )
     bindings = KeyBindings()
 
+    def has_prompt_suggestion():
+        buffer = prompt.buffer
+        return (
+            not opening
+            and not searching
+            and not copying
+            and not inspecting_tools
+            and approval is None
+            and buffer.document.is_cursor_at_the_end
+            and buffer.suggestion is not None
+            and bool(buffer.suggestion.text)
+        )
+
+    @bindings.add('right', filter=Condition(has_prompt_suggestion), eager=True)
+    @bindings.add('tab', filter=Condition(has_prompt_suggestion), eager=True)
+    def accept_suggestion(_event):
+        suggestion = prompt.buffer.suggestion
+        if suggestion is not None:
+            prompt.buffer.insert_text(suggestion.text)
+
     def status_text():
         attachment = f' | Attachment: {location}' if location else ''
         return f'{argv.provider}:{argv.model} | {status or "Ready"}{attachment} | Follow: {"on" if conversation.follow else "off"} | {"Raw" if conversation.raw else "Markdown"}'
