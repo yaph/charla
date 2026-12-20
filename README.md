@@ -108,7 +108,9 @@ the configured model provider. File tools reject paths resolving outside
 the root, limit reads to 64 KiB and directory listings to 200 entries.
 This is a path restriction, not an operating-system sandbox. Tools are
 read-only. File and directory access requires approval for each call
-(Alt+Y to allow, Alt+D to deny). Arithmetic runs automatically. Tool results are saved in native chat history.
+(Alt+Y to allow, Alt+D to deny). Alt+A remembers approval for the exact tool name and arguments for the
+current session only. Alt+V clears remembered approvals. Changed arguments
+require a new approval. Arithmetic runs automatically. Tool results are saved in native chat history.
 Use settings keys `tools` (list of names) and `tool_root`, or
 `--no-tools` to override configured tools. Tool calls and bounded result previews appear during generation and remain
 in the saved conversation. Alt+T toggles their visibility.
@@ -222,7 +224,9 @@ Tool activity is displayed and saved like built-in tool activity.
 Use `--no-mcp` to disable configured servers; `--no-tools` disables only
 built-in tools. Approval requests display the complete arguments in a scrollable
 read-only pane. Use arrow keys or Page Up/Down to inspect them; Alt+Y allows
-and Alt+D denies the call. Non-printable characters are escaped.
+and Alt+D denies the call. Alt+A remembers the exact call for this session;
+Alt+V clears remembered approvals when no approval is pending.
+Non-printable characters are escaped.
 Only use trusted configuration
 files and servers: starting a local server executes its command before any
 tool approval, and connecting to a remote server sends protocol requests.

@@ -195,18 +195,23 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     approval_lock = asyncio.Lock()
     approval: asyncio.Future[bool] | None = None
     approval_text = ''
+    approved_calls: set[tuple[str, str]] = set()
+    approval_call: tuple[str, str] | None = None
     approval_view = TextArea(
         read_only=True, scrollbar=True, wrap_lines=True, height=Dimension(min=1, preferred=8)
     )
 
     async def approve_tool(name: str, argument: str) -> bool:
-        nonlocal approval, approval_text
+        nonlocal approval, approval_text, approval_call
         async with approval_lock:
+            if (name, argument) in approved_calls:
+                return True
+            approval_call = (name, argument)
             # Escape non-printable characters instead of allowing terminal controls.
             detail = f'{name}({argument})'
             detail = ''.join(char if char.isprintable() else ascii(char)[1:-1] for char in detail)
             approval = asyncio.get_running_loop().create_future()
-            approval_text = 'Tool approval: Alt+Y allow | Alt+D deny | arrows/PgUp/PgDn scroll'
+            approval_text = 'Alt+Y once | Alt+A remember exact call | Alt+D deny | arrows/PgUp/PgDn scroll'
             approval_view.buffer.set_document(Document(detail, cursor_position=0), bypass_readonly=True)
             app.layout.focus(approval_view)
             app.invalidate()
@@ -214,6 +219,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
                 return await approval
             finally:
                 approval = None
+                approval_call = None
                 approval_text = ''
                 app.layout.focus(prompt)
                 app.invalidate()
@@ -481,6 +487,18 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     def allow_tool(_event):
         if approval is not None and not approval.done():
             approval.set_result(True)
+
+    @bindings.add('escape', 'a', filter=Condition(lambda: approval is not None), eager=True)
+    def remember_tool(_event):
+        if approval is not None and not approval.done() and approval_call is not None:
+            approved_calls.add(approval_call)
+            approval.set_result(True)
+
+    @bindings.add('escape', 'v', filter=Condition(lambda: approval is None), eager=True)
+    def revoke_approvals(_event):
+        nonlocal status
+        approved_calls.clear()
+        status = 'Remembered tool approvals cleared'
 
     @bindings.add('escape', 'd', filter=Condition(lambda: approval is not None), eager=True)
     def deny_tool(_event):
