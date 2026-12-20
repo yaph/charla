@@ -243,6 +243,6 @@ name for the current provider. Switching models retains conversation history.
 Alt+J browses saved sessions. Enter search text to filter by filename or first
 prompt, or a session number to resume it. Ctrl+C cancels the selection.
 
-In the session browser, type `delete NUMBER` to remove a saved conversation.
+In the session browser, type `delete NUMBER` and then `DELETE` to confirm removal of a saved conversation.
 The active session cannot be deleted. Completed responses store input/output
 token counts and elapsed seconds; the latest counts appear in the status bar.

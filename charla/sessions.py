@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+from charla.history import decode_history
+
 
 def list_sessions(directory: Path, query: str = '') -> list[tuple[Path, str]]:
     sessions = []
@@ -11,7 +13,12 @@ def list_sessions(directory: Path, query: str = '') -> list[tuple[Path, str]]:
             continue
         try:
             data = json.loads(path.read_text(encoding='utf-8'))
+            if not isinstance(data, dict):
+                continue
+            decode_history(data)
             title = next((msg['text'] for msg in data['messages'] if msg['role'] == 'user'), '')
+            if not isinstance(title, str):
+                continue
             if query.casefold() not in (path.name + ' ' + title).casefold():
                 continue
             title = ' '.join(title.split())[:100]

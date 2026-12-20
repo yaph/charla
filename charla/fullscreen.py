@@ -191,6 +191,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     selecting_model = False
     selecting_session = False
     session_choices: list[tuple[Path, str]] = []
+    pending_delete: Path | None = None
     draft = ''
     location = ''
     multiline = argv.multiline
@@ -372,6 +373,9 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         else:
             status = 'Clipboard is empty'
 
+    def prompt_mode_available():
+        return not any((opening, searching, copying, selecting_model, selecting_session, inspecting_tools)) and approval is None
+
     def accept():
         nonlocal \
             opening, \
@@ -382,9 +386,26 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             copying, \
             selecting_model, \
             selecting_session, \
-            session_choices
+            session_choices, \
+            pending_delete
         text = prompt.text
+        if inspecting_tools or approval is not None:
+            return
         if selecting_session:
+            if pending_delete is not None:
+                if text.strip() == 'DELETE':
+                    try:
+                        pending_delete.unlink()
+                    except OSError as err:
+                        status = f'Delete failed: {err}'
+                    else:
+                        session_choices = list_sessions(Path(argv.chats_path))
+                        show_sessions()
+                else:
+                    status = 'Deletion cancelled'
+                pending_delete = None
+                prompt.buffer.reset()
+                return
             if text.startswith('delete '):
                 number = text.removeprefix('delete ').strip()
                 if number.isdigit() and 0 <= int(number) - 1 < len(session_choices):
@@ -392,12 +413,8 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
                     if selected_path.resolve() == chat_file.resolve():
                         status = 'Cannot delete the active session'
                     else:
-                        try:
-                            selected_path.unlink()
-                            session_choices = list_sessions(Path(argv.chats_path))
-                            show_sessions()
-                        except OSError as err:
-                            status = f'Delete failed: {err}'
+                        pending_delete = selected_path
+                        status = f'Type DELETE to confirm removal of {selected_path.name}'
                 else:
                     status = 'Invalid session number'
                 prompt.buffer.reset()
@@ -479,11 +496,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         nonlocal selecting_session, session_choices, draft, status
         if (
             task is None
-            and not inspecting_tools
-            and not opening
-            and not searching
-            and not copying
-            and not selecting_model
+            and prompt_mode_available()
         ):
             draft = prompt.text
             prompt.buffer.reset()
@@ -496,11 +509,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         nonlocal selecting_model, draft
         if (
             task is None
-            and not inspecting_tools
-            and not opening
-            and not searching
-            and not copying
-            and not selecting_model
+            and prompt_mode_available()
         ):
             draft = prompt.text
             prompt.buffer.reset()
@@ -524,7 +533,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     @bindings.add('escape', 'l')
     def show_models(_event):
         nonlocal inspecting_tools, discovery_task, status
-        if task is None and not inspecting_tools and (discovery_task is None or discovery_task.done()):
+        if task is None and prompt_mode_available() and (discovery_task is None or discovery_task.done()):
             inspecting_tools = True
             status = 'Discovering models'
             approval_view.buffer.set_document(Document('Discovering models…'), bypass_readonly=True)
@@ -539,16 +548,16 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     @bindings.add('c-o')
     def open_file(_event):
         nonlocal opening
-        if task is None and not searching and not copying:
+        if task is None and (opening or prompt_mode_available()):
             opening = not opening
             prompt.buffer.completer = PathCompleter(expanduser=True) if opening else None
             prompt.buffer.reset()
 
-    @bindings.add('pageup', filter=Condition(lambda: approval is None))
+    @bindings.add('pageup', filter=Condition(lambda: approval is None and not inspecting_tools))
     def up(_event):
         conversation.scroll(-max(1, conversation.height - 1))
 
-    @bindings.add('pagedown', filter=Condition(lambda: approval is None))
+    @bindings.add('pagedown', filter=Condition(lambda: approval is None and not inspecting_tools))
     def down(_event):
         conversation.scroll(max(1, conversation.height - 1))
 
@@ -585,7 +594,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     @bindings.add('escape', '/')
     def search_prompt(_event):
         nonlocal searching, draft
-        if not opening and not copying and not searching:
+        if prompt_mode_available():
             draft = prompt.text
             prompt.buffer.reset()
             searching = True
@@ -622,7 +631,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         blocks = code_blocks(messages[index]['text']) if index is not None else []
         if not blocks:
             status = 'No fenced code blocks in current message'
-        elif not opening and not searching and not copying:
+        elif prompt_mode_available():
             draft = prompt.text
             prompt.buffer.reset()
             copying = True
@@ -668,6 +677,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             status = 'Tool inspector | Esc: close'
         except Exception as err:  # noqa: BLE001 - keep the interactive session alive
             inspecting_tools = False
+            app.layout.focus(prompt)
             status = f'Tool discovery failed: {err}'
         finally:
             discovery_task = None
@@ -679,8 +689,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         if (
             task is None
             and (discovery_task is None or discovery_task.done())
-            and not inspecting_tools
-            and approval is None
+            and prompt_mode_available()
         ):
             inspecting_tools = True
             status = 'Discovering tools'
@@ -706,8 +715,9 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
 
     @bindings.add('c-c')
     def cancel(event):
-        nonlocal searching, copying, selecting_model, selecting_session, status
+        nonlocal searching, copying, selecting_model, selecting_session, status, pending_delete, opening
         if selecting_session:
+            pending_delete = None
             selecting_session = False
             prompt.buffer.reset()
             prompt.text = draft
@@ -720,6 +730,10 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             close_tool_inspector(event)
         elif approval is not None and task is not None:
             task.cancel()
+        elif opening:
+            opening = False
+            prompt.buffer.completer = None
+            prompt.buffer.reset()
         elif searching or copying:
             searching = copying = False
             prompt.buffer.reset()

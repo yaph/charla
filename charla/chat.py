@@ -23,7 +23,7 @@ def get_chat_path(argv: argparse.Namespace) -> Path:
 
     chats_path = Path(argv.chats_path)
     config.mkdir(chats_path, exist_ok=True, parents=True)
-    now = datetime.strftime(datetime.now(), '%Y-%m-%d-%H-%M-%S')
+    now = datetime.strftime(datetime.now(), '%Y-%m-%d-%H-%M-%S-%f')
     slug = re.sub(r'\W', '-', argv.model)
     return chats_path / f'{now}-{slug}.json'
 
@@ -66,7 +66,7 @@ def run(argv: argparse.Namespace) -> None:
 def run_session(argv: argparse.Namespace) -> Path | None:
     """Run one chat session."""
 
-    # Location to store chat as markdown file.
+    # Location to store chat as JSON file.
     chat_file = get_chat_path(argv)
 
     # System prompt with directions for the model at the beginning of the chat.
@@ -77,7 +77,11 @@ def run_session(argv: argparse.Namespace) -> Path | None:
 
     # Override settings when continuing chats.
     if argv.continue_chat:
-        previous_chat = json.loads(chat_file.read_text())
+        try:
+            previous_chat = json.loads(chat_file.read_text(encoding='utf-8'))
+            decode_history(previous_chat)
+        except (OSError, ValueError, KeyError, TypeError) as err:
+            sys.exit(f'Error: Invalid chat file: {err}')
         argv.model = previous_chat.get('model', argv.model)
         argv.provider = previous_chat.get('provider', argv.provider)
     # Only set system prompt for new chats.
