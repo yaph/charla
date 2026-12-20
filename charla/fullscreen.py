@@ -20,7 +20,7 @@ from prompt_toolkit.widgets import TextArea
 
 from charla import ui
 from charla.attachments import load_attachment
-from charla.render import render_markdown, wrap_fragments
+from charla.render import render_markdown, wrap_prose
 
 
 def wrap_text(text: str, width: int) -> list[str]:
@@ -66,7 +66,7 @@ class Conversation(UIControl):
             rows.append([('class:role', label + ':')])
             live = self.streaming and message is self.messages[-1]
             if role in ('assistant', 'system') and not self.raw and not live:
-                rendered = wrap_fragments(render_markdown(message['text']), self.width)
+                rendered = wrap_prose(render_markdown(message['text']), self.width)
                 while len(rendered) > 1 and not rendered[-1]:
                     rendered.pop()
                 rows.extend(rendered)

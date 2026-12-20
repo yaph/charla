@@ -2,8 +2,13 @@
 
 from functools import lru_cache
 from html.parser import HTMLParser
+import re
+from html import escape, unescape
 
 from markdown import markdown
+from pygments.lexers import get_lexer_by_name
+from pygments.util import ClassNotFound
+from prompt_toolkit.styles import pygments_token_to_classname
 from prompt_toolkit.utils import get_cwidth
 
 
@@ -21,6 +26,8 @@ class MarkdownFragments(HTMLParser):
         self.stack = []
         self.lists = []
         self.pre = False
+        self.language = ''
+        self.code = []
 
     def emit(self, text):
         if text:
@@ -55,6 +62,10 @@ class MarkdownFragments(HTMLParser):
             self.emit(' | ')
         if tag == 'pre':
             self.pre = True
+            self.language = ''
+            self.code = []
+        if tag == 'code' and self.pre:
+            self.language = next((value[9:] for value in dict(attrs).get('class', '').split() if value.startswith('language-')), '')
         if tag in self.styles:
             self.stack.append(tag)
 
@@ -63,6 +74,13 @@ class MarkdownFragments(HTMLParser):
             self.stack.remove(tag)
         if tag == 'pre':
             self.pre = False
+            code = ''.join(self.code)
+            try:
+                lexer = get_lexer_by_name(self.language)
+            except ClassNotFound:
+                self.fragments.append(('class:code', code))
+            else:
+                self.fragments.extend(('class:' + pygments_token_to_classname(token), value) for _, token, value in lexer.get_tokens_unprocessed(code))
         if tag in ('ul', 'ol') and self.lists:
             self.lists.pop()
         if tag in ('p', 'pre', 'blockquote', 'table') or tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6'):
@@ -71,6 +89,9 @@ class MarkdownFragments(HTMLParser):
             self.newline()
 
     def handle_data(self, data):
+        if self.pre:
+            self.code.append(data)
+            return
         if not self.pre:
             if not data.strip():
                 return
@@ -81,7 +102,7 @@ class MarkdownFragments(HTMLParser):
 @lru_cache(maxsize=128)
 def render_markdown(text):
     parser = MarkdownFragments()
-    parser.feed(markdown(text, extensions=['extra']))
+    parser.feed(align_tables(markdown(text, extensions=['extra'])))
     parser.close()
     return tuple(parser.fragments)
 
@@ -114,4 +135,58 @@ def wrap_fragments(fragments, width):
                 else:
                     rows[-1].append((style, value))
                 cells += size
+    return rows
+
+def align_tables(source):
+    """Render HTML tables as padded plain-text blocks, preserving cell text."""
+    def table(match):
+        rows = []
+        for row in re.findall(r'<tr\b[^>]*>(.*?)</tr>', match.group(), re.S):
+            cells = re.findall(r'<t[dh]\b[^>]*>(.*?)</t[dh]>', row, re.S)
+            rows.append([' '.join(unescape(re.sub(r'<[^>]+>', '', cell)).split()) for cell in cells])
+        if not rows:
+            return match.group()
+        count = max(map(len, rows))
+        widths = [max(get_cwidth(row[i]) if i < len(row) else 0 for row in rows) for i in range(count)]
+        lines = []
+        for index, row in enumerate(rows):
+            cells = [row[i] if i < len(row) else '' for i in range(count)]
+            lines.append(' │ '.join(cell + ' ' * (width - get_cwidth(cell)) for cell, width in zip(cells, widths)))
+            if index == 0:
+                lines.append('─┼─'.join('─' * width for width in widths))
+        return '<pre><code>' + escape('\n'.join(lines)) + '</code></pre>'
+    return re.sub(r'<table\b[^>]*>.*?</table>', table, source, flags=re.S)
+
+def wrap_prose(fragments, width):
+    """Prefer word boundaries for prose; keep code and table rows literal."""
+    rows = []
+    for line in wrap_fragments(fragments, 1000000):
+        if any('class:code' in style or 'class:pygments' in style for style, _ in line):
+            rows.extend(wrap_fragments(line, width))
+            continue
+        words = []
+        current = []
+        for style, text in line:
+            for char in text:
+                if char.isspace():
+                    if current:
+                        words.append(current)
+                        current = []
+                    words.append([(style, char)])
+                else:
+                    current.append((style, char))
+        if current:
+            words.append(current)
+        output = []
+        size = 0
+        for word in words:
+            length = sum(get_cwidth(text) for _, text in word)
+            if output and size + length > width and not all(text.isspace() for _, text in word):
+                rows.extend(wrap_fragments(output, width))
+                output, size = [], 0
+            if not output and all(text.isspace() for _, text in word):
+                continue
+            output.extend(word)
+            size += length
+        rows.extend(wrap_fragments(output, width))
     return rows

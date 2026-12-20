@@ -73,7 +73,9 @@ and Alt+F to toggle automatic following. Ctrl+C cancels generation or
 exits when idle. Ctrl+D exits when idle. Ctrl+O attaches a file and
 Alt+M toggles multiline input (Alt+Enter submits).
 
-Completed responses and system prompts are rendered as Markdown. Streaming
+Completed responses and system prompts are rendered as Markdown, with
+Pygments syntax highlighting for labeled code fences, aligned tables and
+word-aware prose wrapping. Wide tables and code lines wrap at terminal width. Streaming
 text remains literal until generation finishes. Alt+R toggles raw Markdown.
 Mouse wheel scrolls the conversation; Alt+Left/Right jumps between messages,
 and Alt+Home/End jumps to the beginning/end. Use Shift with mouse selection

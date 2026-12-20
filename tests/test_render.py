@@ -20,3 +20,18 @@ def test_navigation():
     assert pane.top == pane.rows()[1][1]
     pane.jump(-1)
     assert pane.top == 0
+
+def test_highlighting():
+    fragments = render_markdown('```python\nreturn 42\n```')
+    assert any('pygments.keyword' in style and text == 'return' for style, text in fragments)
+
+
+def test_table_alignment():
+    fragments = render_markdown('| A | B |\n|---|---|\n| long | x |')
+    assert 'A    │ B' in ''.join(text for _, text in fragments)
+
+
+def test_word_wrap():
+    from charla.render import wrap_prose
+    rows = wrap_prose([('', 'hello world')], 8)
+    assert [''.join(text for _, text in row).strip() for row in rows] == ['hello', 'world']
