@@ -18,6 +18,7 @@ from prompt_toolkit.layout import ConditionalContainer, HSplit, Layout, Window
 from prompt_toolkit.layout.controls import FormattedTextControl, UIContent, UIControl
 from prompt_toolkit.layout.dimension import Dimension
 from prompt_toolkit.mouse_events import MouseEventType
+from prompt_toolkit.patch_stdout import patch_stdout
 from prompt_toolkit.styles import Style, merge_styles, style_from_pygments_cls
 from prompt_toolkit.utils import get_cwidth
 from prompt_toolkit.widgets import TextArea
@@ -816,6 +817,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         ),
     )
     try:
-        return await app.run_async()
+        with patch_stdout():
+            return await app.run_async()
     finally:
         api_client.approve_tool = None

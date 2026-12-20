@@ -151,7 +151,7 @@ class PydanticAIClient:
                 if isinstance(event, FunctionToolCallEvent):
                     kind, detail = 'call', f'{event.part.tool_name}({event.part.args_as_json_str()})'
                 elif isinstance(event, FunctionToolResultEvent):
-                    kind, detail = 'result', f'{event.result.tool_name}: {event.result.content}'
+                    kind, detail = 'result', f'{event.part.tool_name}: {event.part.content}'
                 else:
                     continue
                 preview = detail[:MAX_TOOL_PREVIEW] + ('…' if len(detail) > MAX_TOOL_PREVIEW else '')
@@ -169,7 +169,9 @@ class PydanticAIClient:
                     event_stream_handler=handle_events if self.has_tools else None,
                 )
                 text, messages = run_result.output, run_result.new_messages()
-                usage = run_result.usage()
+                usage = run_result.usage
+                if callable(usage) and not hasattr(usage, 'input_tokens'):
+                    usage = usage()
             else:
                 async with self.agent.run_stream(
                     user_prompt,
@@ -183,7 +185,9 @@ class PydanticAIClient:
                         on_chunk(current[len(text) :])
                         text = current
                     messages = stream_result.new_messages()
-                    usage = stream_result.usage()
+                    usage = stream_result.usage
+                    if callable(usage) and not hasattr(usage, 'input_tokens'):
+                        usage = usage()
         except httpx.TimeoutException as err:
             message = 'Model request timed out. Try again.'
             raise ClientError(message) from err

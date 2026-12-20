@@ -45,7 +45,7 @@ def test_approval(tmp_path):
             asyncio.run(tools['read_file']('hello.txt'))
         with pytest.raises(ModelRetry, match='denied'):
             asyncio.run(tools['list_directory']())
-    assert calls == [('read_file', str(tmp_path / 'hello.txt')), ('list_directory', '.')]
+    assert calls == [('read_file', str((tmp_path / 'hello.txt').resolve())), ('list_directory', '.')]
 
 
 def test_opt_in():
@@ -60,7 +60,7 @@ def test_read_file_contents_and_limits(tmp_path):
 
     read = build_tools(['read_file'], tmp_path, approve)[0]
     path = tmp_path / 'text.txt'
-    content = 'ä\\n' * 1000
+    content = 'ä\n' * 1000
     path.write_text(content, encoding='utf-8')
     assert asyncio.run(read('text.txt')) == content
     with pytest.raises(ModelRetry, match='relative'):
@@ -70,6 +70,6 @@ def test_read_file_contents_and_limits(tmp_path):
     path.write_bytes(b'x' * (64 * 1024 + 1))
     with pytest.raises(ModelRetry, match='64 KiB'):
         asyncio.run(read('text.txt'))
-    path.write_bytes(b'\\xff')
+    path.write_bytes(b'\xff')
     with pytest.raises(ModelRetry):
         asyncio.run(read('text.txt'))
