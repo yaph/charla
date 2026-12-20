@@ -324,7 +324,8 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             )
             response.update(api_client.message_history[-1])
             location = ''
-            status = 'Ready'
+            usage = response.get('usage', {})
+            status = f'{usage.get("input_tokens", 0)} input / {usage.get("output_tokens", 0)} output tokens | {usage.get("seconds", 0)}s'
             save(chat_file, api_client)
         except asyncio.CancelledError:
             del messages[initial_length:]
@@ -370,6 +371,23 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         nonlocal opening, location, task, status, searching, copying, selecting_model, selecting_session, session_choices
         text = prompt.text
         if selecting_session:
+            if text.startswith('delete '):
+                number = text.removeprefix('delete ').strip()
+                if number.isdigit() and 0 <= int(number) - 1 < len(session_choices):
+                    selected_path = session_choices[int(number) - 1][0]
+                    if selected_path.resolve() == chat_file.resolve():
+                        status = 'Cannot delete the active session'
+                    else:
+                        try:
+                            selected_path.unlink()
+                            session_choices = list_sessions(Path(argv.chats_path))
+                            show_sessions()
+                        except OSError as err:
+                            status = f'Delete failed: {err}'
+                else:
+                    status = 'Invalid session number'
+                prompt.buffer.reset()
+                return
             if text.strip().isdigit():
                 index = int(text.strip()) - 1
                 if 0 <= index < len(session_choices):
@@ -378,7 +396,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
                 status = 'Invalid session number'
             else:
                 session_choices = list_sessions(Path(argv.chats_path), text.strip())
-                status = ' | '.join(f'{i}: {label}' for i, (_, label) in enumerate(session_choices, 1)) or 'No sessions found'
+                show_sessions()
             prompt.buffer.reset()
             return
         if selecting_model:
@@ -433,6 +451,12 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     def send(_event):
         accept()
 
+    def show_sessions():
+        nonlocal status
+        detail = '\n'.join(f'{i}: {label}' for i, (_, label) in enumerate(session_choices, 1))
+        approval_view.buffer.set_document(Document(detail or 'No sessions found'), bypass_readonly=True)
+        status = 'Enter session number, search text, or delete NUMBER; Ctrl+C cancels'
+
     @bindings.add('escape', 'j')
     def browse_sessions(_event):
         nonlocal selecting_session, session_choices, draft, status
@@ -441,7 +465,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             prompt.buffer.reset()
             selecting_session = True
             session_choices = list_sessions(Path(argv.chats_path))
-            status = ' | '.join(f'{i}: {label}' for i, (_, label) in enumerate(session_choices, 1)) or 'No sessions found'
+            show_sessions()
 
     @bindings.add('escape', 's')
     def select_model(_event):
@@ -687,13 +711,13 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
                     [
                         Window(
                             height=1,
-                            content=FormattedTextControl(lambda: approval_text or 'Inspector | Esc: close'),
+                            content=FormattedTextControl(lambda: approval_text or ('Saved sessions' if selecting_session else 'Inspector | Esc: close')),
                             style='class:status',
                         ),
                         approval_view,
                     ]
                 ),
-                filter=Condition(lambda: bool(approval_text) or inspecting_tools),
+                filter=Condition(lambda: bool(approval_text) or inspecting_tools or selecting_session),
             ),
             Window(height=1, content=FormattedTextControl(status_text), style='class:status'),
             Window(

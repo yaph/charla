@@ -1,5 +1,6 @@
 import asyncio
 import os
+from time import monotonic
 from collections.abc import AsyncIterable, Awaitable, Callable
 from typing import Any
 
@@ -131,6 +132,7 @@ class PydanticAIClient:
         instructions = self.system or None
         limits = UsageLimits(request_limit=10, tool_calls_limit=20) if self.has_tools else None
         activity: list[str] = []
+        started = monotonic()
 
         async def handle_events(
             _ctx: RunContext[Any],
@@ -166,6 +168,7 @@ class PydanticAIClient:
                     event_stream_handler=handle_events if self.has_tools else None,
                 )
                 text, messages = run_result.output, run_result.new_messages()
+                usage = run_result.usage()
             else:
                 async with self.agent.run_stream(
                     user_prompt,
@@ -179,6 +182,7 @@ class PydanticAIClient:
                         on_chunk(current[len(text) :])
                         text = current
                     messages = stream_result.new_messages()
+                    usage = stream_result.usage()
         except httpx.TimeoutException as err:
             message = 'Model request timed out. Try again.'
             raise ClientError(message) from err
@@ -188,6 +192,11 @@ class PydanticAIClient:
         except (AgentRunError, UserError) as err:
             raise ClientError(str(err)) from err
         output = self.record_response(self.transcript_prompt(prompt, attachment_name), text, messages)
+        self.message_history[-1]['usage'] = {
+            'input_tokens': usage.input_tokens,
+            'output_tokens': usage.output_tokens,
+            'seconds': round(monotonic() - started, 2),
+        }
         if activity:
             self.message_history[-1]['tool_activity'] = activity
         return output

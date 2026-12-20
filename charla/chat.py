@@ -58,7 +58,13 @@ def get_content(location: str) -> str:
 
 
 def run(argv: argparse.Namespace) -> None:
-    """Run the chat session."""
+    """Run chat sessions until the user exits."""
+    while (selected := run_session(argv)) is not None:
+        argv.continue_chat = str(selected)
+
+
+def run_session(argv: argparse.Namespace) -> Path | None:
+    """Run one chat session."""
 
     # Location to store chat as markdown file.
     chat_file = get_chat_path(argv)
@@ -114,10 +120,7 @@ def run(argv: argparse.Namespace) -> None:
         else:
             return await run_fullscreen(argv, api_client, chat_file, get_content, save)
 
-    selected = asyncio.run(session())
-    if selected is not None:
-        argv.continue_chat = str(selected)
-        run(argv)
+    return asyncio.run(session())
 
 
 def convert(argv: argparse.Namespace) -> None:
