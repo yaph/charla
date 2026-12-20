@@ -36,7 +36,7 @@ dependencies = [
   "httpx",
   "markdown",
   "platformdirs",
-  "prompt_toolkit"
+  "prompt_toolkit",
     "pygments>=2.15",
 ]
 
