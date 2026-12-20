@@ -14,11 +14,13 @@ from prompt_toolkit.layout.controls import FormattedTextControl, UIContent, UICo
 from prompt_toolkit.layout.dimension import Dimension
 from prompt_toolkit.data_structures import Point
 from prompt_toolkit.styles import Style
+from prompt_toolkit.mouse_events import MouseEventType
 from prompt_toolkit.utils import get_cwidth
 from prompt_toolkit.widgets import TextArea
 
 from charla import ui
 from charla.attachments import load_attachment
+from charla.render import render_markdown, wrap_fragments
 
 
 def wrap_text(text: str, width: int) -> list[str]:
@@ -51,6 +53,8 @@ class Conversation(UIControl):
         self.follow = False
         self.width = 80
         self.height = 20
+        self.streaming = False
+        self.raw = False
 
     def rows(self):
         rows = []
@@ -60,7 +64,14 @@ class Conversation(UIControl):
             role = message['role']
             label = {'user': 'PROMPT', 'assistant': 'RESPONSE', 'system': 'SYSTEM PROMPT'}.get(role, role)
             rows.append([('class:role', label + ':')])
-            rows.extend([[('', line)] for line in wrap_text(message['text'], self.width)])
+            live = self.streaming and message is self.messages[-1]
+            if role in ('assistant', 'system') and not self.raw and not live:
+                rendered = wrap_fragments(render_markdown(message['text']), self.width)
+                while len(rendered) > 1 and not rendered[-1]:
+                    rendered.pop()
+                rows.extend(rendered)
+            else:
+                rows.extend([[('', line)] for line in wrap_text(message['text'], self.width)])
             rows.append([('', '')])
         return rows, starts
 
@@ -68,6 +79,20 @@ class Conversation(UIControl):
         self.anchor = None
         self.follow = False
         self.top = max(0, min(self.top + amount, max(0, len(self.rows()[0]) - 1)))
+
+    def jump(self, direction):
+        _, starts = self.rows()
+        targets = [start for start in starts if (start - self.top) * direction > 0]
+        if targets:
+            self.scroll((min(targets) if direction > 0 else max(targets)) - self.top)
+
+    def mouse_handler(self, event):
+        if event.event_type == MouseEventType.SCROLL_UP:
+            self.scroll(-3)
+        elif event.event_type == MouseEventType.SCROLL_DOWN:
+            self.scroll(3)
+        else:
+            return NotImplemented
 
     def create_content(self, width, height):
         self.width, self.height = max(1, width), max(1, height)
@@ -109,7 +134,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
 
     def status_text():
         attachment = f' | Attachment: {location}' if location else ''
-        return f'{argv.provider}:{argv.model} | {status or "Ready"}{attachment} | Follow: {"on" if follow_new else "off"}'
+        return f'{argv.provider}:{argv.model} | {status or "Ready"}{attachment} | Follow: {"on" if conversation.follow else "off"} | {"Raw" if conversation.raw else "Markdown"}'
 
     async def submit(text, source):
         nonlocal status, location, task
@@ -129,6 +154,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             messages.append({'role': 'user', 'text': api_client.transcript_prompt(text, name)})
             response = {'role': 'assistant', 'text': ''}
             messages.append(response)
+            conversation.streaming = argv.stream
             conversation.anchor = len(messages) - 1
             conversation.follow = follow_new
             status = 'Generating (Ctrl+C to cancel)'
@@ -157,6 +183,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
                 conversation.anchor = None
             status = f'Error: {err}'
         finally:
+            conversation.streaming = False
             task = None
             app.invalidate()
 
@@ -211,10 +238,32 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     def line_down(_event):
         conversation.scroll(1)
 
+    @bindings.add('escape', 'home')
+    def first(_event):
+        conversation.scroll(-len(conversation.rows()[0]))
+
+    @bindings.add('escape', 'end')
+    def last(_event):
+        conversation.anchor = None
+        conversation.follow = False
+        conversation.top = max(0, len(conversation.rows()[0]) - conversation.height)
+
+    @bindings.add('escape', 'left')
+    def previous_message(_event):
+        conversation.jump(-1)
+
+    @bindings.add('escape', 'right')
+    def next_message(_event):
+        conversation.jump(1)
+
+    @bindings.add('escape', 'r')
+    def toggle_raw(_event):
+        conversation.raw = not conversation.raw
+
     @bindings.add('escape', 'f')
     def toggle_follow(_event):
         nonlocal follow_new
-        follow_new = not follow_new
+        follow_new = not conversation.follow
         conversation.follow = follow_new
         conversation.anchor = None
 
@@ -236,13 +285,14 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         prompt,
         Window(height=1, content=FormattedTextControl(status_text), style='class:status'),
         Window(height=1, content=FormattedTextControl(
-            'PgUp/PgDn: scroll | Alt+↑/↓: line | Alt+F: follow | Ctrl+O: attach | Alt+M: multiline | Ctrl+C: cancel/exit'
+            'PgUp/Dn: page | Alt+←/→: message | Alt+F: follow | Alt+R: raw | Ctrl+O: attach | Ctrl+C: cancel/exit'
         )),
     ])
     app = Application(
         layout=Layout(root, focused_element=prompt),
         key_bindings=bindings,
         full_screen=True,
-        style=Style.from_dict({'role': 'bold ansigreen', 'status': 'reverse', 'separator': 'ansigray'}),
+        mouse_support=True,
+        style=Style.from_dict({'role': 'bold ansigreen', 'status': 'reverse', 'separator': 'ansigray', 'code': 'ansicyan', 'heading': 'ansigreen', 'link': 'ansiblue', 'quote': 'italic ansigray'}),
     )
     await app.run_async()
