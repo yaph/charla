@@ -165,7 +165,9 @@ def align_tables(source):
         lines = []
         for index, row in enumerate(rows):
             cells = [row[i] if i < len(row) else '' for i in range(count)]
-            lines.append(' │ '.join(cell + ' ' * (width - get_cwidth(cell)) for cell, width in zip(cells, widths, strict=False)))
+            lines.append(
+                ' │ '.join(cell + ' ' * (width - get_cwidth(cell)) for cell, width in zip(cells, widths, strict=False))
+            )
             if index == 0:
                 lines.append('─┼─'.join('─' * width for width in widths))
         return '<pre><code>' + escape('\n'.join(lines)) + '</code></pre>'
@@ -230,5 +232,6 @@ def clip_fragments(row, offset, width, query=''):
 def code_blocks(text):
     """Extract fenced code blocks in source order."""
     return [
-        match.group(2) for match in re.finditer(r'^ {0,3}(`{3,}|~{3,})[^\n]*\n(.*?)^ {0,3}\1[ \t]*$', text, re.MULTILINE | re.DOTALL)
+        match.group(2)
+        for match in re.finditer(r'^ {0,3}(`{3,}|~{3,})[^\n]*\n(.*?)^ {0,3}\1[ \t]*$', text, re.MULTILINE | re.DOTALL)
     ]
