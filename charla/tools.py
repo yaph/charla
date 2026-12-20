@@ -98,12 +98,11 @@ def build_tools(names, root=None, approve: Callable[[str, str], Awaitable[bool]]
             raise ModelRetry('Directory access denied by user.')
         return await asyncio.to_thread(list_directory, path)
 
-    if approve is not None:
-        approved_read_file.__name__ = 'read_file'
-        approved_list_directory.__name__ = 'list_directory'
+    approved_read_file.__name__ = 'read_file'
+    approved_list_directory.__name__ = 'list_directory'
     registry = {
         'calculate': calculate,
-        'read_file': approved_read_file if approve is not None else read_file,
-        'list_directory': approved_list_directory if approve is not None else list_directory,
+        'read_file': approved_read_file,
+        'list_directory': approved_list_directory,
     }
     return [registry[name] for name in sorted(names)]
