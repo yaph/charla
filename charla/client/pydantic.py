@@ -9,6 +9,10 @@ from pydantic_ai.messages import (
     FunctionToolCallEvent,
     FunctionToolResultEvent,
     ModelMessage,
+    PartDeltaEvent,
+    PartStartEvent,
+    TextPart,
+    TextPartDelta,
     UserContent,
 )
 from pydantic_ai.models.openai import OpenAIChatModel
@@ -117,6 +121,14 @@ class PydanticAIClient:
             events: AsyncIterable[AgentStreamEvent],
         ) -> None:
             async for event in events:
+                if isinstance(event, PartStartEvent) and isinstance(event.part, TextPart):
+                    if on_chunk is not None:
+                        on_chunk(event.part.content)
+                    continue
+                if isinstance(event, PartDeltaEvent) and isinstance(event.delta, TextPartDelta):
+                    if on_chunk is not None:
+                        on_chunk(event.delta.content_delta)
+                    continue
                 if isinstance(event, FunctionToolCallEvent):
                     kind, detail = 'call', f'{event.part.tool_name}({event.part.args_as_json_str()})'
                 elif isinstance(event, FunctionToolResultEvent):
@@ -138,8 +150,6 @@ class PydanticAIClient:
                     event_stream_handler=handle_events if self.has_tools else None,
                 )
                 text, messages = run_result.output, run_result.new_messages()
-                if on_chunk is not None:
-                    on_chunk(text)
             else:
                 async with self.agent.run_stream(
                     user_prompt,

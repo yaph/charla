@@ -114,8 +114,9 @@ require a new approval. Arithmetic runs automatically. Tool results are saved in
 Use settings keys `tools` (list of names) and `tool_root`, or
 `--no-tools` to override configured tools. Tool calls and bounded result previews appear during generation and remain
 in the saved conversation. Alt+T toggles their visibility.
-Tool-enabled runs display live tool activity but buffer the final answer until
-all tool execution completes, even with `--stream`. Runs are limited to 10
+Tool-enabled runs display live tool activity and stream text with `--stream`.
+Intermediate model text may appear during generation; the completed response
+replaces the live preview when the full agent run finishes. Runs are limited to 10
 model requests and 20 tool calls. Model support for tool calling is required.
 
 ## Attachments

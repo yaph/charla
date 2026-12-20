@@ -56,7 +56,8 @@ def test_stream_history(monkeypatch):
 def test_tool_execution(monkeypatch):
     async def model(messages, _info):
         if any(isinstance(part, ToolReturnPart) for part in messages[-1].parts):
-            yield 'reply'
+            yield 're'
+            yield 'ply'
         else:
             yield {0: DeltaToolCall(name='calculate', json_args='{"expression": "2+2"}')}
 
@@ -73,4 +74,5 @@ def test_tool_execution(monkeypatch):
         for message in client.native_history
         for part in message.parts
     )
+    assert len(chunks) > 1
     assert client.message_history[-1]['tool_activity']
