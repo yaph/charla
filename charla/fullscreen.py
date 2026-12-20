@@ -239,7 +239,9 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         prompt=lambda: 'SEARCH: '
         if searching
         else (
-            'SESSION NUMBER (or search text): ' if selecting_session else ('MODEL: ' if selecting_model else 'COPY BLOCK NUMBER: ')
+            'SESSION NUMBER (or search text): '
+            if selecting_session
+            else ('MODEL: ' if selecting_model else 'COPY BLOCK NUMBER: ')
             if copying or selecting_model or selecting_session
             else ('ATTACH FILE/URL: ' if opening else (ui.t_prompt_ml if multiline else ui.t_prompt))
         ),
@@ -371,7 +373,16 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             status = 'Clipboard is empty'
 
     def accept():
-        nonlocal opening, location, task, status, searching, copying, selecting_model, selecting_session, session_choices
+        nonlocal \
+            opening, \
+            location, \
+            task, \
+            status, \
+            searching, \
+            copying, \
+            selecting_model, \
+            selecting_session, \
+            session_choices
         text = prompt.text
         if selecting_session:
             if text.startswith('delete '):
@@ -447,7 +458,10 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
 
     @bindings.add(
         'enter',
-        filter=Condition(lambda: approval is None and (not multiline or opening or searching or copying or selecting_model or selecting_session)),
+        filter=Condition(
+            lambda: approval is None
+            and (not multiline or opening or searching or copying or selecting_model or selecting_session)
+        ),
         eager=True,
     )
     @bindings.add('escape', 'enter', filter=Condition(lambda: approval is None))
@@ -463,7 +477,14 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     @bindings.add('escape', 'j')
     def browse_sessions(_event):
         nonlocal selecting_session, session_choices, draft, status
-        if task is None and not inspecting_tools and not opening and not searching and not copying and not selecting_model:
+        if (
+            task is None
+            and not inspecting_tools
+            and not opening
+            and not searching
+            and not copying
+            and not selecting_model
+        ):
             draft = prompt.text
             prompt.buffer.reset()
             selecting_session = True
@@ -473,7 +494,14 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     @bindings.add('escape', 's')
     def select_model(_event):
         nonlocal selecting_model, draft
-        if task is None and not inspecting_tools and not opening and not searching and not copying and not selecting_model:
+        if (
+            task is None
+            and not inspecting_tools
+            and not opening
+            and not searching
+            and not copying
+            and not selecting_model
+        ):
             draft = prompt.text
             prompt.buffer.reset()
             selecting_model = True
@@ -483,7 +511,9 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         try:
             models = await discover_models(api_client.provider)
             if inspecting_tools:
-                approval_view.buffer.set_document(Document('\n'.join(models) or 'No models found'), bypass_readonly=True)
+                approval_view.buffer.set_document(
+                    Document('\n'.join(models) or 'No models found'), bypass_readonly=True
+                )
                 status = 'Models | Esc: close; Alt+S: select after closing'
         except Exception as err:  # noqa: BLE001 - keep session alive
             status = f'Model discovery failed: {err}'
@@ -714,7 +744,10 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
                     [
                         Window(
                             height=1,
-                            content=FormattedTextControl(lambda: approval_text or ('Saved sessions' if selecting_session else 'Inspector | Esc: close')),
+                            content=FormattedTextControl(
+                                lambda: approval_text
+                                or ('Saved sessions' if selecting_session else 'Inspector | Esc: close')
+                            ),
                             style='class:status',
                         ),
                         approval_view,

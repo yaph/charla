@@ -107,9 +107,7 @@ def test_failed_request_preserves_history(monkeypatch, error):
     def model(_messages, _info):
         raise error
 
-    monkeypatch.setattr(
-        'charla.client.pydantic.Agent', lambda _, **kwargs: Agent(FunctionModel(model), **kwargs)
-    )
+    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _, **kwargs: Agent(FunctionModel(model), **kwargs))
     client = PydanticAIClient('example', provider='openai')
     before = client.serialize()
     with pytest.raises(ClientError, match=r'Model (connection failed|request timed out)'):
@@ -121,9 +119,7 @@ def test_cancelled_request_preserves_history(monkeypatch):
     async def model(_messages, _info):
         raise asyncio.CancelledError
 
-    monkeypatch.setattr(
-        'charla.client.pydantic.Agent', lambda _, **kwargs: Agent(FunctionModel(model), **kwargs)
-    )
+    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _, **kwargs: Agent(FunctionModel(model), **kwargs))
     client = PydanticAIClient('example', provider='openai')
     before = client.serialize()
     with pytest.raises(asyncio.CancelledError):
