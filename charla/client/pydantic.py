@@ -20,7 +20,6 @@ from charla.history import FORMAT_VERSION, decode_history, encode_history, limit
 from charla.mcp import build_mcp_servers
 from charla.tools import build_tools
 
-
 MAX_TOOL_PREVIEW = 1000
 
 

@@ -27,7 +27,6 @@ from charla import ui
 from charla.attachments import load_attachment
 from charla.render import clip_fragments, code_blocks, render_markdown, wrap_prose
 
-
 MAX_APPROVAL_DETAIL = 160
 MAX_TOOL_PREVIEW = 1000
 
