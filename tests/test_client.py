@@ -1,8 +1,8 @@
 import asyncio
 
 from pydantic_ai import Agent
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
-from pydantic_ai.models.function import FunctionModel
+from pydantic_ai.messages import ModelResponse, TextPart, ToolReturnPart
+from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 from pydantic_ai.models.test import TestModel
 
 from charla.client.pydantic import PydanticAIClient
@@ -54,14 +54,15 @@ def test_stream_history(monkeypatch):
 
 
 def test_tool_execution(monkeypatch):
-    def model(messages, _info):
+    async def model(messages, _info):
         if any(isinstance(part, ToolReturnPart) for part in messages[-1].parts):
-            return ModelResponse(parts=[TextPart('reply')])
-        return ModelResponse(parts=[ToolCallPart('calculate', {'expression': '2+2'})])
+            yield 'reply'
+        else:
+            yield {0: DeltaToolCall(name='calculate', json_args='{"expression": "2+2"}')}
 
     monkeypatch.setattr(
         'charla.client.pydantic.Agent',
-        lambda _, **kwargs: Agent(FunctionModel(model), **kwargs),
+        lambda _, **kwargs: Agent(FunctionModel(stream_function=model), **kwargs),
     )
     client = PydanticAIClient('example', provider='openai', tools=['calculate'])
     chunks = []
