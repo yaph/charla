@@ -50,3 +50,33 @@ def test_usage_display():
         'Last run: 123 in / 45 out tokens | 1.50s elapsed'
     )
     assert '— in / — out' in format_usage({})
+
+
+def test_stream_completion_and_resize():
+    messages = [{'role': 'assistant', 'text': '**first**'}]
+    pane = Conversation(messages)
+    pane.streaming = True
+    pane.create_content(30, 5)
+    assert pane.rows()[0][1] == [('', '**first**')]
+    messages[-1]['text'] += ' second'
+    pane.streaming = False
+    pane.create_content(7, 5)
+    rows, _ = pane.rows()
+    assert rows[1] == [('bold', 'first')]
+    assert rows[2] == [('', 'second')]
+    pane.create_content(30, 5)
+    assert len(pane.rows()[0]) == 3
+
+
+def test_search_wrap_and_navigation():
+    pane = Conversation([{'role': 'user', 'text': 'first match'}, {'role': 'assistant', 'text': 'last match'}])
+    pane.query = 'match'
+    assert pane.search(-1)
+    assert pane.current_message() == 1
+    assert pane.search()
+    assert pane.current_message() == 0
+    pane.scroll(-100)
+    assert pane.top == 0
+    pane.jump(1)
+    pane.toggle_raw()
+    assert pane.current_message() == 1
