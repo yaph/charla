@@ -1,4 +1,5 @@
 import asyncio
+import os
 from time import monotonic
 from typing import TYPE_CHECKING, Any
 
@@ -19,6 +20,7 @@ from pydantic_ai.messages import (
 from pydantic_ai.models import infer_model
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.ollama import OllamaProvider
+from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.usage import RunUsage, UsageLimits
 
 from charla import config
@@ -58,32 +60,24 @@ class PydanticAIClient:
             self.mcp_servers = build_mcp_servers(kwargs.get('mcp_servers', {}), approve)
             self.mcp_names = list(kwargs.get('mcp_servers', {}))
             self.has_tools = bool(self.tools or self.mcp_servers)
-            if provider == config.OLLAMA:
-                self.agent = Agent(
-                    OpenAIChatModel(
-                        model,
-                        provider=OllamaProvider(
-                            base_url=config.provider_base_url(config.OLLAMA),
-                        ),
-                    ),
-                    tools=self.tools,
-                    toolsets=self.mcp_servers,
-                )
-            else:
-                self.agent = Agent(f'{provider}:{model}', tools=self.tools, toolsets=self.mcp_servers)
+            self.agent = Agent(self._build_model(model), tools=self.tools, toolsets=self.mcp_servers)
         except (UserError, ValueError, ImportError, OSError) as err:
             raise ClientError(str(err)) from err
 
-    def select_model(self, model: str) -> None:
+    def _build_model(self, model: str) -> OpenAIChatModel | str:
         if self.provider == config.OLLAMA:
-            self.agent.model = OpenAIChatModel(
-                model,
-                provider=OllamaProvider(
-                    base_url=config.provider_base_url(config.OLLAMA),
-                ),
-            )
-        else:
-            self.agent.model = infer_model(f'{self.provider}:{model}')
+            provider = OllamaProvider(base_url=config.provider_base_url(self.provider))
+            return OpenAIChatModel(model, provider=provider)
+        if self.provider == config.OPENAI:
+            # An explicit URL without credentials makes OpenAIProvider invent a placeholder key.
+            # Leave credential handling to the SDK in that case.
+            if 'OPENAI_API_KEY' not in os.environ:
+                return f'openai-chat:{model}'
+            return OpenAIChatModel(model, provider=OpenAIProvider(base_url=config.provider_base_url(self.provider)))
+        return f'{self.provider}:{model}'
+
+    def select_model(self, model: str) -> None:
+        self.agent.model = infer_model(self._build_model(model))
         self.model = model
 
     async def describe_tools(self) -> str:

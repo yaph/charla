@@ -6,6 +6,7 @@ import pytest
 from pydantic_ai import Agent
 from pydantic_ai.messages import ModelResponse, TextPart, ToolReturnPart
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
+from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.models.test import TestModel
 
 from charla.client import ClientError
@@ -125,3 +126,33 @@ def test_cancelled_request_preserves_history(monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(client.generate_async('hello'))
     assert client.serialize() == before
+
+
+@pytest.mark.parametrize(('provider', 'variable'), [('ollama', 'OLLAMA_BASE_URL'), ('openai', 'OPENAI_BASE_URL')])
+def test_switch_model_preserves_session(monkeypatch, provider, variable):
+    monkeypatch.setenv('NO_PROXY', '*')
+    monkeypatch.setenv('no_proxy', '*')
+    monkeypatch.setenv('OPENAI_API_KEY', 'example')
+    monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setattr('charla.config.DEFAULT_' + variable, 'https://example.org/custom/v1/')
+    client = PydanticAIClient(
+        'first', provider=provider, tools=['calculate'], mcp_servers={'local': {'command': 'example'}}
+    )
+    agent = client.agent
+    assert isinstance(agent.model, OpenAIChatModel)
+    assert agent.model.model_name == 'first'
+    assert str(agent.model.base_url).rstrip('/') == 'https://example.org/custom/v1'
+    client.record_response('question', 'answer', [ModelResponse(parts=[TextPart('answer')])])
+    before = client.serialize()
+    tools = client.tools.copy()
+    servers = client.mcp_servers.copy()
+
+    monkeypatch.setenv(variable, 'https://example.org/other/v1')
+    client.select_model('second')
+    assert client.agent is agent
+    assert isinstance(agent.model, OpenAIChatModel)
+    assert agent.model.model_name == 'second'
+    assert str(agent.model.base_url).rstrip('/') == 'https://example.org/other/v1'
+    assert client.serialize() == {**before, 'model': 'second'}
+    assert client.tools == tools
+    assert client.mcp_servers == servers
