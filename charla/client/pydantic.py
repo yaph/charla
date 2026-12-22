@@ -33,7 +33,9 @@ if TYPE_CHECKING:
     from charla.tools import ToolApproval
 
 MAX_TOOL_PREVIEW = 1000
-DISCOVERY_TIMEOUT = 30
+TOOL_DISCOVERY_TIMEOUT = 30
+MAX_MODEL_REQUESTS = 10
+MAX_TOOL_CALLS = 20
 
 
 class PydanticAIClient:
@@ -94,7 +96,7 @@ class PydanticAIClient:
             lines.append('  None configured')
         for name, server in zip(self.mcp_names, self.mcp_servers, strict=True):
             try:
-                async with asyncio.timeout(DISCOVERY_TIMEOUT):
+                async with asyncio.timeout(TOOL_DISCOVERY_TIMEOUT):
                     tools = await server.list_tools()
             except Exception as err:  # noqa: BLE001 - report individual discovery failures
                 lines.append(f'  {name}: discovery failed ({type(err).__name__})')
@@ -135,7 +137,9 @@ class PydanticAIClient:
         user_prompt: str | list[UserContent] = [prompt, attachment] if attachment is not None else prompt
         history = self.model_history()
         instructions = self.system or None
-        limits = UsageLimits(request_limit=10, tool_calls_limit=20) if self.has_tools else None
+        limits = (
+            UsageLimits(request_limit=MAX_MODEL_REQUESTS, tool_calls_limit=MAX_TOOL_CALLS) if self.has_tools else None
+        )
         activity: list[str] = []
         started = monotonic()
 

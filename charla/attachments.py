@@ -30,6 +30,6 @@ def load_attachment(location: str) -> BinaryContent | None:
         message = 'Attachment is empty.'
         raise ValueError(message)
     if len(data) > MAX_ATTACHMENT_BYTES:
-        message = 'Attachment exceeds the 20 MiB size limit.'
+        message = f'Attachment exceeds the {MAX_ATTACHMENT_BYTES / 1024**2:g} MiB size limit.'
         raise ValueError(message)
     return BinaryContent(data=data, media_type=media_type)

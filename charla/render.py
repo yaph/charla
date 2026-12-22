@@ -12,6 +12,9 @@ from prompt_toolkit.utils import get_cwidth
 from pygments.lexers import get_lexer_by_name
 from pygments.util import ClassNotFound
 
+MARKDOWN_CACHE_SIZE = 128
+TAB_SIZE = 4
+
 
 class MarkdownFragments(HTMLParser):
     styles: ClassVar[dict[str, str]] = {
@@ -111,7 +114,7 @@ class MarkdownFragments(HTMLParser):
         self.emit(data)
 
 
-@lru_cache(maxsize=128)
+@lru_cache(maxsize=MARKDOWN_CACHE_SIZE)
 def render_markdown(text):
     parser = MarkdownFragments()
     parser.feed(align_tables(markdown(text, extensions=['extra'])))
@@ -119,10 +122,11 @@ def render_markdown(text):
     return tuple(parser.fragments)
 
 
-def wrap_fragments(fragments, width):
-    """Wrap styled text by terminal cell width without losing formatting."""
-    width = max(1, width)
-    rows = [[]]
+def wrap_fragments(fragments, width: int | None = None):
+    """Split styled text at newlines and optionally wrap to a terminal cell width."""
+    if width is not None:
+        width = max(1, width)
+    rows: list[list[tuple[str, str]]] = [[]]
     cells = 0
     for style, text in fragments:
         for char in text:
@@ -131,14 +135,14 @@ def wrap_fragments(fragments, width):
                 cells = 0
                 continue
             if char == '\t':
-                chars = ' ' * (4 - cells % 4)
+                chars = ' ' * (TAB_SIZE - cells % TAB_SIZE)
             elif char.isprintable():
                 chars = char
             else:
                 continue
             for value in chars:
                 size = get_cwidth(value)
-                if cells and cells + size > width:
+                if width is not None and cells and cells + size > width:
                     rows.append([])
                     cells = 0
                 if rows[-1] and rows[-1][-1][0] == style:
@@ -178,7 +182,7 @@ def align_tables(source):
 def wrap_prose(fragments, width, *, wrap_code=True):
     """Prefer word boundaries for prose; keep code and table rows literal."""
     rows = []
-    for line in wrap_fragments(fragments, 1000000):
+    for line in wrap_fragments(fragments):
         if any('class:literal' in style for style, _ in line):
             rows.extend(wrap_fragments(line, width) if wrap_code else [line])
             continue

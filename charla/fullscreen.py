@@ -28,10 +28,12 @@ from pygments.util import ClassNotFound
 from charla import ui
 from charla.attachments import load_attachment
 from charla.models import discover_models
-from charla.render import clip_fragments, code_blocks, render_markdown, wrap_prose
+from charla.render import TAB_SIZE, clip_fragments, code_blocks, render_markdown, wrap_prose
 from charla.sessions import list_sessions
 
 MAX_TOOL_PREVIEW = 1000
+DEFAULT_VIEWPORT_WIDTH = 80
+DEFAULT_VIEWPORT_HEIGHT = 20
 
 
 def format_usage(usage: dict) -> str:
@@ -47,7 +49,7 @@ def wrap_text(text: str, width: int) -> list[str]:
     """Wrap by terminal cell width, preserving whitespace and explicit lines."""
     width = max(1, width)
     lines = []
-    for line in text.expandtabs(4).split('\n'):
+    for line in text.expandtabs(TAB_SIZE).split('\n'):
         current = ''
         cells = 0
         for char in line:
@@ -71,8 +73,8 @@ class Conversation(UIControl):
         self.top = 0
         self.anchor = None
         self.follow = False
-        self.width = 80
-        self.height = 20
+        self.width = DEFAULT_VIEWPORT_WIDTH
+        self.height = DEFAULT_VIEWPORT_HEIGHT
         self.streaming = False
         self.raw = False
         self.horizontal = 0

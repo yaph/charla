@@ -80,7 +80,7 @@ def build_tools(names, root=None, approve: ToolApproval | None = None):
         return target
 
     def read_file(path: str) -> str:
-        """Read a UTF-8 text file relative to the configured tool root (64 KiB maximum)."""
+        """Read a UTF-8 text file relative to the configured tool root."""
         try:
             target = resolve(path)
             if not stat.S_ISREG(target.stat().st_mode):
@@ -93,14 +93,14 @@ def build_tools(names, root=None, approve: ToolApproval | None = None):
                     raise ModelRetry(message)
                 data = stream.read(MAX_BYTES + 1)
             if len(data) > MAX_BYTES:
-                message = 'File exceeds 64 KiB'
+                message = f'File exceeds {MAX_BYTES / 1024:g} KiB'
                 raise ModelRetry(message)
             return data.decode('utf-8')
         except (OSError, ValueError) as err:
             raise ModelRetry(str(err)) from err
 
     def list_directory(path: str = '.') -> list[str]:
-        """List up to 200 entries in a directory relative to the configured tool root."""
+        """List entries in a directory relative to the configured tool root."""
         try:
             target = resolve(path)
             entries: list[str] = []

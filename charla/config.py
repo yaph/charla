@@ -13,13 +13,14 @@ NAME = 'charla'
 OLLAMA = 'ollama'
 OPENAI = 'openai'
 DEFAULT_PROVIDER = OLLAMA
+DEFAULT_MESSAGE_LIMIT = 20
 PROVIDER_NAMES = (OLLAMA, OPENAI, 'anthropic', 'google-gla')
 DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1'
 DEFAULT_OLLAMA_BASE_URL = 'http://127.0.0.1:11434/v1'
 
 default_settings: dict = {
     'chats_path': user_documents_dir() + f'/{NAME}/chats',
-    'message_limit': 20,
+    'message_limit': DEFAULT_MESSAGE_LIMIT,
     'model': '',
     'multiline': False,
     'prompt_history': user_cache_dir(appname=NAME) + '/prompt-history.txt',

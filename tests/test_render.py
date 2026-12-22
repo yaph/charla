@@ -55,3 +55,8 @@ def test_search_and_raw_position():
 def test_inline_code_wraps_with_prose():
     rows = wrap_prose(render_markdown('Use `code` in a sentence.'), 10, wrap_code=False)
     assert all(len(''.join(text for _, text in row)) <= 10 for row in rows)
+
+
+def test_wrap_fragments_without_width():
+    fragments = [('bold', '界\ttext\n'), ('italic', 'next line')]
+    assert wrap_fragments(fragments) == [[('bold', '界  text')], [('italic', 'next line')]]
