@@ -16,21 +16,16 @@ env:
 
 jobs:
   run:
-    name: Python ${{ matrix.python-version }} on ${{ startsWith(matrix.os, 'macos-') && 'macOS' || 'Linux' }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-        python-version: ['3.14']
+    name: Python 3.14 on Linux
+    runs-on: ubuntu-latest
 
     steps:
     - uses: actions/checkout@v4
 
-    - name: Set up Python ${{ matrix.python-version }}
+    - name: Set up Python
       uses: actions/setup-python@v5
       with:
-        python-version: ${{ matrix.python-version }}
+        python-version: '3.14'
 
     - name: Install Hatch
       run: pip install --upgrade hatch
@@ -44,7 +39,14 @@ jobs:
       run: hatch run charla-dev:type_check
 
     - name: Run tests
-      run: hatch test --python ${{ matrix.python-version }} --cover --randomize --parallel --retries 2 --retry-delay 1
+      run: hatch test --python '3.14' --cover --randomize --parallel --retries 2 --retry-delay 1
 
     - name: Build wheel and source distribution
       run: hatch build --clean
+
+    - name: Test minimum direct dependencies
+      run: |
+        python -m pip install uv
+        uv venv
+        uv pip install --resolution lowest-direct -r pyproject.toml 'pytest>=9'
+        .venv/bin/python -m pytest

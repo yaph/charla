@@ -29,12 +29,12 @@ classifiers = [
   "Programming Language :: Python :: Implementation :: CPython",
 ]
 dependencies = [
-  "pydantic-ai-slim[openai,anthropic,google,mcp]>=1,<2",
-  "html2text",
-  "httpx",
-  "markdown",
-  "platformdirs",
-  "prompt_toolkit",
+  "pydantic-ai-slim[openai,anthropic,google,mcp]>=1.93.0,<2",
+  "html2text>=2024.2.26",
+  "httpx>=0.28.1",
+  "markdown>=3.9",
+  "platformdirs>=4.4",
+  "prompt_toolkit>=3.0.52",
   "pygments>=2.15",
   "pyperclip>=1.9",
 ]
