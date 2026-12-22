@@ -27,7 +27,7 @@ def test_tool_turn_round_trip():
         ModelRequest(parts=[ToolReturnPart('example', 'result', tool_call_id='call-1')]),
         ModelResponse(parts=[TextPart('Done')]),
     ]
-    restored = decode_history({'version': 2, 'model_messages': encode_history(history)})
+    restored = decode_history({'version': 2, 'messages': [], 'model_messages': encode_history(history)})
     assert encode_history(restored) == encode_history(history)
     assert limit_history(restored, 2) == restored[2:]
     assert limit_history(restored, 0) == []
@@ -42,4 +42,27 @@ def test_unknown_version():
 @pytest.mark.parametrize('data', [[], {'messages': {}}, {'messages': [{'role': 'user', 'text': 42}]}])
 def test_invalid_transcript(data):
     with pytest.raises((ValueError, TypeError), match=r'Chat|transcript'):
+        decode_history(data)
+
+
+@pytest.mark.parametrize(
+    'data',
+    [
+        {'version': 2, 'model_messages': []},
+        {'version': 2, 'messages': []},
+        {'version': 2, 'messages': [], 'model_messages': [{}]},
+        {'messages': [], 'provider': []},
+        *[
+            {'messages': [{'role': 'assistant', 'text': 'ok', **extra}]}
+            for extra in (
+                {'usage': [1]},
+                {'usage': {'seconds': 'bad'}},
+                {'usage': {'input_tokens': -1}},
+                {'tool_activity': [42]},
+            )
+        ],
+    ],
+)
+def test_invalid_metadata(data):
+    with pytest.raises((ValueError, TypeError)):
         decode_history(data)

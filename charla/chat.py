@@ -5,6 +5,7 @@ import sys
 from contextlib import AsyncExitStack
 from datetime import datetime
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
@@ -88,6 +89,17 @@ def session_servers(argv: argparse.Namespace) -> dict:
     return argv.mcp_servers if answer.strip().lower() in ('y', 'yes') else {}
 
 
+def read_chat(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+        decode_history(data)
+    except OSError as err:
+        sys.exit(f'Cannot read chat file {path}: {err.strerror}')
+    except (ValueError, KeyError, TypeError) as err:
+        sys.exit(f'Invalid chat file {path}: {err}')
+    return data
+
+
 def run_session(argv: argparse.Namespace) -> Path | None:
     """Run one chat session."""
 
@@ -102,11 +114,7 @@ def run_session(argv: argparse.Namespace) -> Path | None:
 
     # Override settings when continuing chats.
     if argv.continue_chat:
-        try:
-            previous_chat = json.loads(chat_file.read_text(encoding='utf-8'))
-            decode_history(previous_chat)
-        except (OSError, ValueError, KeyError, TypeError) as err:
-            sys.exit(f'Error: Invalid chat file: {err}')
+        previous_chat = read_chat(chat_file)
         argv.model = previous_chat.get('model', argv.model)
         argv.provider = previous_chat.get('provider', argv.provider)
     # Only set system prompt for new chats.
@@ -153,18 +161,12 @@ def run_session(argv: argparse.Namespace) -> Path | None:
         return asyncio.run(session())
     except client.ClientError as err:
         sys.exit(f'Error: {err}')
-    except (ValueError, KeyError, TypeError) as err:
-        sys.exit(f'Error: Invalid chat file: {err}')
 
 
 def convert(argv: argparse.Namespace) -> None:
     """Convert chat file to markdown."""
 
-    data = json.loads(Path(argv.chatfile).read_text())
-    try:
-        decode_history(data)
-    except (ValueError, KeyError, TypeError) as err:
-        sys.exit(f'Error: Invalid chat file: {err}')
+    data = read_chat(Path(argv.chatfile))
     for msg in data['messages']:
         text = msg['text']
         match msg['role']:
@@ -179,6 +181,12 @@ def convert(argv: argparse.Namespace) -> None:
 def save(chat_file: Path, api_client: PydanticAIClient) -> None:
     """Save chat as JSON file."""
 
-    temporary = chat_file.with_suffix(chat_file.suffix + '.tmp')
-    temporary.write_text(json.dumps(api_client.serialize()), encoding='utf-8')
-    temporary.replace(chat_file)
+    temporary = None
+    try:
+        with NamedTemporaryFile(mode='w', encoding='utf-8', dir=chat_file.parent, delete=False) as stream:
+            temporary = Path(stream.name)
+            json.dump(api_client.serialize(), stream)
+        temporary.replace(chat_file)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)

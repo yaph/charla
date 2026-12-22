@@ -354,7 +354,9 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             if len(api_client.message_history) <= initial_length:
                 del messages[initial_length:]
                 conversation.anchor = None
-            status = f'Error: {err}'
+                status = f'Error: {err}'
+            else:
+                status = 'Save failed. Reply retained in memory. Check file access before exiting.'
         finally:
             conversation.streaming = False
             conversation.tool_activity.clear()

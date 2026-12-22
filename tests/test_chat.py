@@ -67,3 +67,33 @@ def test_mcp_startup_fallback(tmp_path, monkeypatch, capsys):
     calls.clear()
     main([*args, '--no-mcp'])
     assert calls == [[], 'chat']
+
+
+@pytest.mark.parametrize('args', [['convert'], ['--continue-chat']])
+@pytest.mark.parametrize('contents', [None, '{', '{"version": 2, "model_messages":[]}'])
+def test_chat_read_errors(tmp_path, args, contents):
+    path = tmp_path / 'chat.json'
+    if contents:
+        path.write_text(contents)
+    with pytest.raises(SystemExit, match='chat file'):
+        main([*args, str(path)])
+
+
+def test_save_and_convert(tmp_path, capsys, monkeypatch):
+    path = tmp_path / 'chat.json'
+    data = {'messages': [{'role': 'user', 'text': 'hello'}]}
+    client = Namespace(serialize=lambda: data)
+    chat.save(path, client)
+    main(['convert', str(path)])
+    assert 'hello' in capsys.readouterr().out
+    data['messages'].append({'role': 'assistant', 'text': 'new'})
+
+    def fail(_source, _target):
+        raise PermissionError
+
+    monkeypatch.setattr(type(path), 'replace', fail)
+    with pytest.raises(PermissionError):
+        chat.save(path, client)
+    assert 'new' not in path.read_text()
+    assert client.serialize()['messages'][-1]['text'] == 'new'
+    assert list(tmp_path.iterdir()) == [path]
