@@ -57,7 +57,7 @@ export GEMINI_API_KEY=...
 charla --provider google --model gemini-2.5-flash
 ```
 
-Existing settings and saved conversations using `google-gla` continue to work.
+Use `google` as the provider name in settings and on the command line.
 
 Model discovery and chat use the same OpenAI-compatible endpoints.
 To override an endpoint, set its environment variable to the full base URL,
@@ -154,10 +154,9 @@ responses are saved to chat history.
 
 ## Chat storage
 
-New chat files use format version 2, retaining the readable text transcript
+Charla requires format version 2, retaining the readable text transcript
 in `messages` and the complete Pydantic AI history in `model_messages`.
-Existing unversioned chat files can still be continued and converted to
-Markdown. They are upgraded when saved. The context limit applies to native
+The context limit applies to native
 messages, retaining complete user turns even when the newest turn exceeds
 the limit. A limit of zero disables history in model requests.
 

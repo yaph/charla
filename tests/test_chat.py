@@ -82,7 +82,7 @@ def test_chat_read_errors(tmp_path, args, contents):
 
 def test_save_and_convert(tmp_path, capsys, monkeypatch):
     path = tmp_path / 'chat.json'
-    data = {'messages': [{'role': 'user', 'text': 'hello'}]}
+    data = {'version': 2, 'model_messages': [], 'messages': [{'role': 'user', 'text': 'hello'}]}
     client = Namespace(serialize=lambda: data)
     chat.save(path, client)
     main(['convert', str(path)])

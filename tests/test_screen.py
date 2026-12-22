@@ -210,7 +210,7 @@ def test_session_browser(screen, tmp_path):
     async def drive():
         other = tmp_path / 'other.json'
         for path in (other, screen.chat_file):
-            path.write_text('{"messages":[]}')
+            path.write_text('{"version":2,"model_messages":[],"messages":[]}')
         screen.prompt.text = 'draft'
         press(screen, Keys.Escape, 'j')
         await screen.state.task

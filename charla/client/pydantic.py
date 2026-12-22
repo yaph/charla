@@ -82,8 +82,7 @@ class PydanticAIClient:
             if 'OPENAI_API_KEY' not in os.environ:
                 return f'openai-chat:{model}'
             return OpenAIChatModel(model, provider=OpenAIProvider(base_url=config.provider_base_url(self.provider)))
-        name = config.PROVIDER_ALIASES.get(self.provider, self.provider)
-        return f'{name}:{model}'
+        return f'{self.provider}:{model}'
 
     def select_model(self, model: str) -> None:
         try:
@@ -184,8 +183,6 @@ class PydanticAIClient:
                 )
                 text, messages = run_result.output, run_result.new_messages()
                 usage: RunUsage = run_result.usage
-                if callable(usage) and not hasattr(usage, 'input_tokens'):
-                    usage = usage()
             else:
                 async with self.agent.run_stream(
                     user_prompt,
@@ -200,10 +197,11 @@ class PydanticAIClient:
                         text = current
                     messages = stream_result.new_messages()
                     usage = stream_result.usage
-                    if callable(usage) and not hasattr(usage, 'input_tokens'):
-                        usage = usage()
         except Exception as err:
             raise provider_error(err) from err
+        # Pydantic AI 1.93 exposes a method, newer releases expose a callable RunUsage.
+        if callable(usage) and not hasattr(usage, 'input_tokens'):
+            usage = usage()
         output = self.record_response(self.transcript_prompt(prompt, attachment_name), text, messages)
         self.message_history[-1]['usage'] = {
             'input_tokens': usage.input_tokens,

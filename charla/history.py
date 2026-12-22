@@ -6,22 +6,10 @@ from pydantic_ai.messages import (
     ModelMessage,
     ModelMessagesTypeAdapter,
     ModelRequest,
-    ModelResponse,
-    TextPart,
     UserPromptPart,
 )
 
 FORMAT_VERSION = 2
-
-
-def legacy_history(messages: list[dict]) -> list[ModelMessage]:
-    history: list[ModelMessage] = []
-    for message in messages:
-        if message['role'] == 'user':
-            history.append(ModelRequest(parts=[UserPromptPart(message['text'])]))
-        elif message['role'] == 'assistant':
-            history.append(ModelResponse(parts=[TextPart(message['text'])]))
-    return history
 
 
 def validate_metadata(entry: dict) -> None:
@@ -48,9 +36,9 @@ def validate_transcript(data: dict) -> None:
     if not isinstance(data, dict):
         message = 'Chat must be a JSON object'
         raise TypeError(message)
-    version = data.get('version', 1)
-    if type(version) is not int or version not in (1, FORMAT_VERSION):
-        message = f'Unsupported chat format version: {version}'
+    version = data.get('version')
+    if type(version) is not int or version != FORMAT_VERSION:
+        message = f'Unsupported chat format. Version {FORMAT_VERSION} required. See README for migration instructions.'
         raise ValueError(message)
     for key in ('model', 'provider'):
         if key in data and (not isinstance(data[key], str) or not data[key].strip()):
@@ -68,15 +56,13 @@ def validate_transcript(data: dict) -> None:
             message = 'Invalid transcript message'
             raise ValueError(message)
         validate_metadata(entry)
-    if version == FORMAT_VERSION and not isinstance(data.get('model_messages'), list):
+    if not isinstance(data.get('model_messages'), list):
         message = 'Version 2 chat requires a model_messages list'
         raise TypeError(message)
 
 
 def decode_history(data: dict) -> list[ModelMessage]:
     validate_transcript(data)
-    if data.get('version', 1) == 1:
-        return legacy_history(data['messages'])
     try:
         return ModelMessagesTypeAdapter.validate_python(data['model_messages'])
     except ValueError as err:

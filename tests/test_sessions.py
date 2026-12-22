@@ -7,7 +7,9 @@ from charla.sessions import filter_sessions, list_sessions, scan_sessions
 
 def test_list_sessions(tmp_path):
     path = tmp_path / 'chat.json'
-    path.write_text(json.dumps({'messages': [{'role': 'user', 'text': 'Hello world'}]}))
+    path.write_text(
+        json.dumps({'version': 2, 'model_messages': [], 'messages': [{'role': 'user', 'text': 'Hello world'}]})
+    )
     (tmp_path / 'invalid.json').write_text('invalid')
     assert list_sessions(tmp_path) == [(path, 'chat.json | Hello world')]
     assert list_sessions(tmp_path, 'WORLD') == [(path, 'chat.json | Hello world')]
@@ -16,7 +18,7 @@ def test_list_sessions(tmp_path):
 
 def test_list_sessions_skips_symlinks(tmp_path):
     target = tmp_path / 'original.json'
-    target.write_text(json.dumps({'messages': []}))
+    target.write_text(json.dumps({'version': 2, 'model_messages': [], 'messages': []}))
     (tmp_path / 'alias.json').symlink_to(target)
     assert [path for path, _ in list_sessions(tmp_path)] == [target]
 
@@ -43,11 +45,11 @@ def test_snapshot_filter_and_validation(tmp_path, monkeypatch):
 
 def test_delete_protects_active_and_changed_files(tmp_path):
     path = tmp_path / 'chat.json'
-    path.write_text('{"messages":[]}')
+    path.write_text('{"version":2,"model_messages":[],"messages":[]}')
     with pytest.raises(ValueError, match='active'):
         scan_sessions(tmp_path, path)[0].check(delete=True)
     entry = scan_sessions(tmp_path)[0]
-    path.write_text('{"messages":[]}\n')
+    path.write_text('{"version":2,"model_messages":[],"messages":[]}\n')
     with pytest.raises(ValueError, match='changed'):
         entry.check(delete=True)
     assert path.exists()

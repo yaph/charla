@@ -4,20 +4,6 @@ from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, ToolCall
 from charla.history import decode_history, encode_history, limit_history
 
 
-def test_legacy_history():
-    history = decode_history(
-        {
-            'messages': [
-                {'role': 'system', 'text': 'Be concise.'},
-                {'role': 'user', 'text': 'Hello'},
-                {'role': 'assistant', 'text': 'Hi'},
-            ]
-        }
-    )
-    assert isinstance(history[0], ModelRequest)
-    assert isinstance(history[1], ModelResponse)
-
-
 def test_tool_turn_round_trip():
     history = [
         ModelRequest(parts=[UserPromptPart('Hello')]),
@@ -34,12 +20,20 @@ def test_tool_turn_round_trip():
     assert limit_history(restored, None) == restored
 
 
-def test_unknown_version():
+@pytest.mark.parametrize('data', [{'messages': []}, {'version': 1}, {'version': 99}])
+def test_unknown_version(data):
     with pytest.raises(ValueError, match='Unsupported chat format'):
-        decode_history({'version': 99})
+        decode_history(data)
 
 
-@pytest.mark.parametrize('data', [[], {'messages': {}}, {'messages': [{'role': 'user', 'text': 42}]}])
+@pytest.mark.parametrize(
+    'data',
+    [
+        [],
+        {'version': 2, 'model_messages': [], 'messages': {}},
+        {'version': 2, 'model_messages': [], 'messages': [{'role': 'user', 'text': 42}]},
+    ],
+)
 def test_invalid_transcript(data):
     with pytest.raises((ValueError, TypeError), match=r'Chat|transcript'):
         decode_history(data)
@@ -51,9 +45,9 @@ def test_invalid_transcript(data):
         {'version': 2, 'model_messages': []},
         {'version': 2, 'messages': []},
         {'version': 2, 'messages': [], 'model_messages': [{}]},
-        {'messages': [], 'provider': []},
+        {'version': 2, 'model_messages': [], 'messages': [], 'provider': []},
         *[
-            {'messages': [{'role': 'assistant', 'text': 'ok', **extra}]}
+            {'version': 2, 'model_messages': [], 'messages': [{'role': 'assistant', 'text': 'ok', **extra}]}
             for extra in (
                 {'usage': [1]},
                 {'usage': {'seconds': 'bad'}},
