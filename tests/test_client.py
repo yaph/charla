@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from pydantic_ai import Agent
+from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.messages import ModelResponse, TextPart, ToolReturnPart
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 from pydantic_ai.models.openai import OpenAIChatModel
@@ -156,3 +157,49 @@ def test_switch_model_preserves_session(monkeypatch, provider, variable):
     assert client.serialize() == {**before, 'model': 'second'}
     assert client.tools == tools
     assert client.mcp_servers == servers
+
+
+@pytest.mark.parametrize(
+    ('status', 'body', 'expected'),
+    [
+        (400, 'credit balance is too low', 'Credit'),
+        (402, 'payment required', 'billing'),
+        (429, 'insufficient_quota', 'billing'),
+        (429, 'rate_limit_exceeded', 'Wait'),
+        (429, 'daily usage limit', 'reset'),
+        (429, 'unknown', 'Rate or usage'),
+        (401, 'invalid', 'Authentication'),
+        (403, 'forbidden', 'permissions'),
+        (404, 'unknown', 'not found'),
+        (503, 'unavailable', 'later'),
+    ],
+)
+def test_provider_failure(monkeypatch, status, body, expected):
+    def model(_messages, _info):
+        raise ModelHTTPError(status, 'example', {'error': body, 'token': 'private-value'})
+
+    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _, **kwargs: Agent(FunctionModel(model), **kwargs))
+    client = PydanticAIClient('example', provider='openai')
+    with pytest.raises(ClientError, match=expected) as exc:
+        asyncio.run(client.generate_async('hello'))
+    assert 'private-value' not in str(exc.value)
+    assert not client.message_history
+
+
+def test_failed_switch(monkeypatch):
+    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _, **_kwargs: Agent(TestModel()))
+    client = PydanticAIClient('example', provider='openai')
+    old = client.agent.model
+    with pytest.raises(ClientError):
+        client.select_model(' ')
+    assert client.agent.model is old
+    assert client.model == 'example'
+
+
+@pytest.mark.parametrize('provider', ['openai', 'anthropic', 'google-gla'])
+def test_missing_credentials(monkeypatch, provider):
+    for key in ('OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GOOGLE_API_KEY', 'GEMINI_API_KEY', 'OPENAI_BASE_URL'):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv('no_proxy', '*')
+    with pytest.raises(ClientError, match='API key'):
+        PydanticAIClient('example', provider=provider)

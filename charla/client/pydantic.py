@@ -3,9 +3,7 @@ import os
 from time import monotonic
 from typing import TYPE_CHECKING, Any
 
-import httpx
 from pydantic_ai import Agent, BinaryContent, RunContext
-from pydantic_ai.exceptions import AgentRunError, UserError
 from pydantic_ai.messages import (
     AgentStreamEvent,
     FunctionToolCallEvent,
@@ -24,7 +22,7 @@ from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.usage import RunUsage, UsageLimits
 
 from charla import config
-from charla.client import ClientError
+from charla.client import ClientError, provider_error
 from charla.history import FORMAT_VERSION, decode_history, encode_history, limit_history
 from charla.mcp import build_mcp_servers
 from charla.tools import build_tools, tool_preview
@@ -59,11 +57,22 @@ class PydanticAIClient:
             self.mcp_servers = build_mcp_servers(kwargs.get('mcp_servers', {}), approve)
             self.mcp_names = list(kwargs.get('mcp_servers', {}))
             self.has_tools = bool(self.tools or self.mcp_servers)
-            self.agent = Agent(self._build_model(model), tools=self.tools, toolsets=self.mcp_servers)
-        except (UserError, ValueError, ImportError, OSError) as err:
+        except (ValueError, TypeError, OSError) as err:
             raise ClientError(str(err)) from err
+        try:
+            self.agent = Agent(self._build_model(model), tools=self.tools, toolsets=self.mcp_servers)
+        except Exception as err:
+            raise provider_error(err) from err
 
     def _build_model(self, model: str) -> OpenAIChatModel | str:
+        if (
+            not isinstance(model, str)
+            or not model.strip()
+            or not isinstance(self.provider, str)
+            or not self.provider.strip()
+        ):
+            message = 'Specify a valid provider and model name.'
+            raise ValueError(message)
         if self.provider == config.OLLAMA:
             provider = OllamaProvider(base_url=config.provider_base_url(self.provider))
             return OpenAIChatModel(model, provider=provider)
@@ -76,7 +85,10 @@ class PydanticAIClient:
         return f'{self.provider}:{model}'
 
     def select_model(self, model: str) -> None:
-        self.agent.model = infer_model(self._build_model(model))
+        try:
+            self.agent.model = infer_model(self._build_model(model))
+        except Exception as err:
+            raise provider_error(err) from err
         self.model = model
 
     async def describe_tools(self) -> str:
@@ -189,14 +201,8 @@ class PydanticAIClient:
                     usage = stream_result.usage
                     if callable(usage) and not hasattr(usage, 'input_tokens'):
                         usage = usage()
-        except httpx.TimeoutException as err:
-            message = 'Model request timed out. Try again.'
-            raise ClientError(message) from err
-        except httpx.RequestError as err:
-            message = f'Model connection failed ({type(err).__name__}). Check the provider connection.'
-            raise ClientError(message) from err
-        except (AgentRunError, UserError) as err:
-            raise ClientError(str(err)) from err
+        except Exception as err:
+            raise provider_error(err) from err
         output = self.record_response(self.transcript_prompt(prompt, attachment_name), text, messages)
         self.message_history[-1]['usage'] = {
             'input_tokens': usage.input_tokens,
