@@ -54,7 +54,7 @@ def get_content(location: str) -> str:
     else:
         try:
             content = Path(location).expanduser().read_text()
-        except (OSError, UnicodeError):
+        except OSError, UnicodeError:
             return ''
 
     return content

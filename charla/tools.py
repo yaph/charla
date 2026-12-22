@@ -6,13 +6,12 @@ import math
 import operator
 import os
 import stat
+from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from pydantic_ai import ModelRetry
 
-if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+type ToolApproval = Callable[[str, str], Awaitable[bool]]
 
 MAX_BYTES = 64 * 1024
 MAX_ENTRIES = 200
@@ -53,7 +52,7 @@ def calculate(expression: str) -> float:
         raise ModelRetry(str(err)) from err
 
 
-def build_tools(names, root=None, approve: Callable[[str, str], Awaitable[bool]] | None = None):
+def build_tools(names, root=None, approve: ToolApproval | None = None):
     """Build only explicitly enabled tools, restricting files to a chosen root."""
     if isinstance(names, str):
         names = names.split(',')

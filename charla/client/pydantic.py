@@ -28,7 +28,9 @@ from charla.mcp import build_mcp_servers
 from charla.tools import build_tools
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterable, Awaitable, Callable
+    from collections.abc import AsyncIterable, Callable
+
+    from charla.tools import ToolApproval
 
 MAX_TOOL_PREVIEW = 1000
 DISCOVERY_TIMEOUT = 30
@@ -44,7 +46,7 @@ class PydanticAIClient:
         self.message_limit = kwargs.get('message_limit')
         if self.system:
             self.message_history.append({'role': 'system', 'text': self.system})
-        self.approve_tool: Callable[[str, str], Awaitable[bool]] | None = None
+        self.approve_tool: ToolApproval | None = None
 
         async def approve(name: str, argument: str) -> bool:
             return self.approve_tool is not None and await self.approve_tool(name, argument)

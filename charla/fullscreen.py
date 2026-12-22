@@ -367,7 +367,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         app.clipboard.set_data(ClipboardData(text))
         try:
             pyperclip.copy(text)
-        except (pyperclip.PyperclipException, OSError):
+        except pyperclip.PyperclipException, OSError:
             status = 'System clipboard unavailable; copied internally (Ctrl+Y)'
         else:
             status = 'Copied to system clipboard'
@@ -377,7 +377,7 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
         nonlocal status
         try:
             text = pyperclip.paste()
-        except (pyperclip.PyperclipException, OSError):
+        except pyperclip.PyperclipException, OSError:
             text = app.clipboard.get_data().text
         if text:
             prompt.buffer.insert_text(text.replace('\r\n', '\n').replace('\r', '\n'))

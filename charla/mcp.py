@@ -10,10 +10,12 @@ from pydantic_ai.mcp import MCPServerStdio, MCPServerStreamableHTTP
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
+    from charla.tools import ToolApproval
+
 
 def build_mcp_servers(
     settings: dict,
-    approve: Callable[[str, str], Awaitable[bool]],
+    approve: ToolApproval,
 ) -> list[MCPServerStdio | MCPServerStreamableHTTP]:
     if not isinstance(settings, dict):
         message = 'mcp_servers must be an object'
