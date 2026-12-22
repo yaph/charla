@@ -1,6 +1,7 @@
 import json
 import os
 import sys
+from copy import deepcopy
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -10,6 +11,7 @@ if TYPE_CHECKING:
     import argparse
 
 NAME = 'charla'
+LOCAL_SETTINGS_FILE = f'.{NAME}.json'
 OLLAMA = 'ollama'
 OPENAI = 'openai'
 DEFAULT_PROVIDER = OLLAMA
@@ -71,7 +73,7 @@ def manage(argv: argparse.Namespace) -> None:
         out = json.dumps(current_settings, indent=4)
         print(out)
         if argv.save:
-            filename = '.charla.json'
+            filename = LOCAL_SETTINGS_FILE
             Path(filename).write_text(out)
             print(f'\nSaved settings in {filename}.')
 
@@ -88,12 +90,12 @@ def mkdir(path: Path, **kwds):
 def settings(current_settings: dict) -> dict:
     """Return settings based on user input."""
 
-    return {**default_settings, **{k: v for k, v in current_settings.items() if k in default_settings}}
+    return deepcopy({key: current_settings.get(key, default) for key, default in default_settings.items()})
 
 
 def user_settings() -> dict:
     """Return settings from user config and current directory settings files, if they exist."""
 
     settings = load_settings(path_settings)
-    settings.update(load_settings(Path('.charla.json')))
+    settings.update(load_settings(Path(LOCAL_SETTINGS_FILE)))
     return settings

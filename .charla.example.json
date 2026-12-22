@@ -1,0 +1,6 @@
+{
+    "provider": "ollama",
+    "model": "gpt-oss",
+    "message_limit": 20,
+    "multiline": false
+}

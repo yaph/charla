@@ -158,32 +158,34 @@ the limit. A limit of zero disables history in model requests.
 
 ## Settings
 
-Settings can be specified as command line arguments and in the settings files. Command line arguments have the highest priority. The location of your user config settings file depends on your operating system. Use the following command to show the location:
+Charla applies settings in this order, with later values taking precedence.
 
-```console
-charla settings --location
-```
+1. Built-in defaults
+2. User settings file
+3. `.charla.json` in the current directory
+4. Command-line options
 
-You can also store settings in the current working directory in a file named `.charla.json`. The settings in this local override the user config settings.
+To find the user settings file, run `charla settings --location`.
 
-To save the current settings to a `.charla.json` file in the current directory, use the `--save` argument:
+Charla reads `.charla.json` automatically. Review this file before starting
+a chat in an unfamiliar directory. Configured MCP servers can start local
+commands before any tool approval.
 
-```console
-charla settings --save
-```
-
-Example settings for using OpenAI's GPT OSS model by default.
+The repository includes `.charla.example.json` as a starting point.
+Copy it to `.charla.json` and replace `gpt-oss` with an installed Ollama model.
 
 ```json
 {
-    "model": "gpt-oss:20b-cloud",
-    "chats_path": "./chats",
-    "prompt_history": "./prompt-history.txt",
     "provider": "ollama",
+    "model": "gpt-oss",
     "message_limit": 20,
     "multiline": false
 }
 ```
+
+Run `charla settings` to review the effective settings. To write them to
+`.charla.json` in the current directory, run `charla settings --save`.
+This replaces any existing local settings file.
 
 ## CLI Help
 
@@ -204,7 +206,7 @@ hatch run charla-dev:qa
 Run the command-line interface directly from the project source without installing the package:
 
 ```console
-python -m charla.cli
+python -m charla.cli -m gpt-oss
 ```
 
 ## License

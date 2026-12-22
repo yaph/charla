@@ -41,7 +41,9 @@ def main(args=None) -> None:
     # Settings command
     parser_settings = subparsers.add_parser('settings', help='Show current settings.')
     parser_settings.add_argument('--location', action='store_true', help='Show location of settings file.')
-    parser_settings.add_argument('--save', action='store_true', help='Save settings in ".charla.json" file.')
+    parser_settings.add_argument(
+        '--save', action='store_true', help=f'Save settings in "{config.LOCAL_SETTINGS_FILE}" file.'
+    )
     parser_settings.set_defaults(func=config.manage)
 
     argv = parser.parse_args(args)
