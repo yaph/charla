@@ -1,3 +1,5 @@
+from unittest.mock import Mock
+
 from charla.conversation import Conversation, wrap_text
 
 
@@ -80,3 +82,37 @@ def test_search_wrap_and_navigation():
     pane.jump(1)
     pane.toggle_raw()
     assert pane.current_message() == 1
+
+
+def test_layout_reuses_history_and_drops_cancelled_rows(monkeypatch):
+    messages = [{'role': 'assistant', 'text': 'hello'}, {'role': 'assistant', 'text': 'response'}]
+    pane = Conversation(messages)
+    pane.streaming = True
+    render = Mock(wraps=pane.message_rows)
+    monkeypatch.setattr(pane, 'message_rows', render)
+    pane.create_content(20, 4)
+    render.reset_mock()
+    pane.create_content(20, 4)
+    render.assert_not_called()
+    messages[-1]['text'] += ' chunk'
+    pane.create_content(20, 4)
+    render.assert_called_once()
+    pane.tool_activity.append('activity')
+    assert 'activity' in str(pane.rows())
+    messages.pop()
+    pane.streaming = False
+    pane.tool_activity.clear()
+    rows, starts = pane.rows()
+    assert starts == [0]
+    assert 'chunk' not in str(rows)
+
+
+def test_resize_preserves_message_and_bounds_cache(monkeypatch):
+    pane = Conversation([{'role': 'user', 'text': 'long ' * 50}, {'role': 'assistant', 'text': 'last'}])
+    pane.create_content(10, 4)
+    pane.jump(1)
+    pane.create_content(40, 4)
+    assert pane.current_message() == 1
+    monkeypatch.setattr('charla.conversation.MAX_CACHED_ROWS', 1)
+    previous = pane.rows()[0]
+    assert pane.rows()[0] is not previous

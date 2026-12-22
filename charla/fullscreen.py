@@ -27,6 +27,8 @@ from charla.render import code_blocks
 from charla.sessions import list_sessions
 from charla.state import Mode, SessionState
 
+MAX_REDRAWS_PER_SECOND = 60
+
 
 def format_usage(usage: dict) -> str:
     """Format the last completed run, independently of transient status."""
@@ -113,6 +115,7 @@ class Screen:
             layout=Layout(root, focused_element=self.prompt),
             key_bindings=build_bindings(self),
             full_screen=True,
+            min_redraw_interval=1 / MAX_REDRAWS_PER_SECOND,
             mouse_support=True,
             include_default_pygments_style=False,
             clipboard=InMemoryClipboard(),

@@ -9,6 +9,7 @@ from prompt_toolkit.utils import get_cwidth
 
 from charla.render import TAB_SIZE, clip_fragments, render_markdown, wrap_prose
 
+MAX_CACHED_ROWS = 20_000
 DEFAULT_VIEWPORT_WIDTH = 80
 DEFAULT_VIEWPORT_HEIGHT = 20
 
@@ -50,29 +51,55 @@ class Conversation(UIControl):
         self.tool_activity: list[str] = []
         self.show_tools = True
 
+        # Retain one layout for this viewport, never a history of streaming chunks.
+        self._keys = []
+        self._starts = []
+        self._rows = []
+
+    def _layout_key(self, index):
+        message = self.messages[index]
+        last = index == len(self.messages) - 1
+        activity = ()
+        if self.show_tools and message['role'] == 'assistant':
+            activity = tuple(self.tool_activity if last and self.tool_activity else message.get('tool_activity', ()))
+        return message['role'], message['text'], activity, self.raw or (last and self.streaming), self.width
+
+    @staticmethod
+    def message_rows(role, text, activities, literal, width):
+        label = {'user': 'PROMPT', 'assistant': 'RESPONSE', 'system': 'SYSTEM PROMPT'}.get(role, role)
+        rows = [[('class:role', label + ':')]]
+        for activity in activities:
+            rows.extend([[('class:tool', line)] for line in wrap_text(activity, width)])
+        if role in ('assistant', 'system') and not literal:
+            rendered = wrap_prose(render_markdown(text), width, wrap_code=False)
+            while len(rendered) > 1 and not rendered[-1]:
+                rendered.pop()
+            rows.extend(rendered)
+        else:
+            rows.extend([[('', line)] for line in wrap_text(text, width)])
+        rows.append([('', '')])
+        return rows
+
     def rows(self):
-        rows = []
-        starts = []
-        for message in self.messages:
-            starts.append(len(rows))
-            role = message['role']
-            label = {'user': 'PROMPT', 'assistant': 'RESPONSE', 'system': 'SYSTEM PROMPT'}.get(role, role)
-            rows.append([('class:role', label + ':')])
-            if role == 'assistant' and self.show_tools:
-                activities = message.get('tool_activity', [])
-                if message is self.messages[-1] and self.tool_activity:
-                    activities = self.tool_activity
-                for activity in activities:
-                    rows.extend([[('class:tool', line)] for line in wrap_text(activity, self.width)])
-            live = self.streaming and message is self.messages[-1]
-            if role in ('assistant', 'system') and not self.raw and not live:
-                rendered = wrap_prose(render_markdown(message['text']), self.width, wrap_code=False)
-                while len(rendered) > 1 and not rendered[-1]:
-                    rendered.pop()
-                rows.extend(rendered)
-            else:
-                rows.extend([[('', line)] for line in wrap_text(message['text'], self.width)])
-            rows.append([('', '')])
+        """Reuse the unchanged prefix and replace the tail on append, stream or cancellation."""
+        count = len(self.messages)
+        prefix = min(count, len(self._keys))
+        for index in range(prefix):
+            if self._layout_key(index) != self._keys[index]:
+                prefix = index
+                break
+        if prefix < len(self._keys):
+            del self._rows[self._starts[prefix] :]
+            del self._starts[prefix:]
+            del self._keys[prefix:]
+        for index in range(prefix, count):
+            key = self._layout_key(index)
+            self._keys.append(key)
+            self._starts.append(len(self._rows))
+            self._rows.extend(self.message_rows(*key))
+        rows, starts = self._rows, self._starts
+        if len(rows) > MAX_CACHED_ROWS:
+            self._rows, self._starts, self._keys = [], [], []
         return rows, starts
 
     def scroll(self, amount):
@@ -137,12 +164,20 @@ class Conversation(UIControl):
         return None
 
     def create_content(self, width, height):
+        position = None
+        if width != self.width and not self.follow and self.anchor is None and self._starts:
+            index = max(0, bisect_right(self._starts, self.top) - 1)
+            position = index, self.top - self._starts[index]
         self.width, self.height = max(1, width), max(1, height)
         rows, starts = self.rows()
         if self.follow:
             self.top = max(0, len(rows) - height)
         elif self.anchor is not None and self.anchor < len(starts):
             self.top = starts[self.anchor]
+        elif position and position[0] < len(starts):
+            index, offset = position
+            end = starts[index + 1] if index + 1 < len(starts) else len(rows)
+            self.top = min(starts[index] + offset, end - 1)
         self.top = max(0, min(self.top, max(0, len(rows) - 1)))
         visible = [
             clip_fragments(
