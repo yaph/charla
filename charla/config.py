@@ -93,15 +93,9 @@ def mkdir(path: Path, **kwds):
         sys.exit(str(err))
 
 
-def settings(current_settings: dict) -> dict:
-    """Return settings based on user input."""
-
-    return deepcopy({key: current_settings.get(key, default) for key, default in default_settings.items()})
-
-
 def resolve_settings(overrides: dict) -> tuple[dict, dict]:
     """Validate only effective settings and retain their origins for local MCP consent."""
-    values = settings({})
+    values = default_settings.copy()
     sources = {}
     for source, layer in (
         (str(path_settings), load_settings(path_settings)),
@@ -145,4 +139,4 @@ def resolve_settings(overrides: dict) -> tuple[dict, dict]:
         validate_mcp_servers(values['mcp_servers'])
     except (ValueError, TypeError) as err:
         invalid('mcp_servers', str(err))
-    return values, sources
+    return deepcopy(values), sources

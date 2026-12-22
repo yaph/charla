@@ -15,7 +15,7 @@
 * Saved chat sessions can be continued.
 * Prompt history is saved and previously entered prompts are auto-suggested.
 * Switch between single-line and multi-line input modes without interrupting the chat session.
-* Store user preferences in user config or current directory settings files.
+* Set global preferences and override them in each directory.
 * Provide a system prompt for a chat session.
 * Load content from local files and web pages to append to prompts.
 * Markdown in assistant responses and system prompts is rendered in the terminal.
@@ -68,7 +68,7 @@ including the API version (usually `/v1`).
 | Ollama | `OLLAMA_BASE_URL` | `http://127.0.0.1:11434/v1` |
 | OpenAI | `OPENAI_BASE_URL` | `https://api.openai.com/v1` |
 
-You can set a default model in your user settings file.
+You can set a default model in your global configuration file.
 
 ## Full-screen interface
 
@@ -214,14 +214,17 @@ Resume one with `charla --continue-chat new.json`.
 
 ## Settings
 
-Charla applies settings in this order, with later values taking precedence.
+For each setting, the first source that supplies a value wins.
 
-1. Built-in defaults
-2. User settings file
-3. `.charla.json` in the current directory
-4. Command-line options
+1. **CLI** options
+2. **User configuration** in `.charla.json` in the current directory
+3. **Global configuration** in your account's `settings.json`
+4. Built-in defaults
 
-To find the user settings file, run `charla settings --location`.
+Run `charla settings --location` to find the global configuration file.
+On Linux it defaults to `~/.config/charla/settings.json`. Lists and objects
+are replaced as a whole. For example, `--no-tools` clears the tool list
+even if both files enable tools.
 
 Charla reads `.charla.json` automatically. Review this file before starting
 a chat in an unfamiliar directory. Configured MCP servers can start local
@@ -272,7 +275,7 @@ Charla is distributed under the terms of the [MIT](https://spdx.org/licenses/MIT
 
 ## MCP servers
 
-Configure trusted MCP servers in your user settings JSON or .charla.json:
+Configure trusted MCP servers in your global configuration file or `.charla.json`.
 
 ```json
 {
@@ -288,7 +291,7 @@ Configure trusted MCP servers in your user settings JSON or .charla.json:
 }
 ```
 
-Charla starts servers from your user settings automatically. If the current
+Charla starts servers from your global configuration automatically. If the current
 directory's `.charla.json` supplies `mcp_servers`, Charla shows the file path,
 commands and remote origins before starting them. Review the file, including
 any environment variables and headers. Type `y` or `yes` to allow startup for
