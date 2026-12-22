@@ -4,6 +4,7 @@ import httpx
 import pytest
 
 from charla import config
+from charla.client import ClientError
 from charla.models import discover_models
 
 
@@ -33,3 +34,17 @@ def test_provider_endpoints(monkeypatch, provider, variable, default):
 def test_unsupported_discovery():
     with pytest.raises(ValueError, match='specify a model manually'):
         asyncio.run(discover_models('anthropic'))
+
+
+def test_discovery_requires_key():
+    with pytest.raises(ClientError, match='OPENAI_API_KEY'):
+        asyncio.run(discover_models('openai'))
+
+
+@pytest.mark.parametrize('response', [httpx.Response(200, json={'data': [{}]}), httpx.Response(403)])
+def test_discovery_failure(monkeypatch, response):
+    monkeypatch.setattr(
+        httpx.AsyncHTTPTransport, 'handle_async_request', httpx.MockTransport(lambda _: response).handle_async_request
+    )
+    with pytest.raises(ClientError):
+        asyncio.run(discover_models('ollama'))

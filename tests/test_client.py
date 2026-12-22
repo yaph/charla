@@ -14,10 +14,8 @@ from charla.client import ClientError
 from charla.client.pydantic import PydanticAIClient
 
 
-def test_pydantic_chat(monkeypatch):
-    monkeypatch.setattr(
-        'charla.client.pydantic.Agent', lambda _, **_kwargs: Agent(TestModel(custom_output_text='reply'))
-    )
+@pytest.mark.usefixtures("reply_model")
+def test_pydantic_chat():
     client = PydanticAIClient('example', provider='openai', system='Be concise.', message_limit=2)
     assert asyncio.run(client.generate_async('hello')) == 'reply'
     assert asyncio.run(client.generate_async('again')) == 'reply'
@@ -28,10 +26,8 @@ def test_pydantic_chat(monkeypatch):
     assert client.provider == 'openai'
 
 
-def test_native_history_round_trip(monkeypatch):
-    monkeypatch.setattr(
-        'charla.client.pydantic.Agent', lambda _, **_kwargs: Agent(TestModel(custom_output_text='reply'))
-    )
+@pytest.mark.usefixtures("reply_model")
+def test_native_history_round_trip():
     client = PydanticAIClient('example', provider='openai', system='Be concise.', message_limit=2)
     asyncio.run(client.generate_async('hello'))
     restored = PydanticAIClient('example', provider='openai', message_limit=2)
@@ -131,8 +127,6 @@ def test_cancelled_request_preserves_history(monkeypatch):
 
 @pytest.mark.parametrize(('provider', 'variable'), [('ollama', 'OLLAMA_BASE_URL'), ('openai', 'OPENAI_BASE_URL')])
 def test_switch_model_preserves_session(monkeypatch, provider, variable):
-    monkeypatch.setenv('NO_PROXY', '*')
-    monkeypatch.setenv('no_proxy', '*')
     monkeypatch.setenv('OPENAI_API_KEY', 'example')
     monkeypatch.delenv(variable, raising=False)
     monkeypatch.setattr('charla.config.DEFAULT_' + variable, 'https://example.org/custom/v1/')
@@ -197,9 +191,6 @@ def test_failed_switch(monkeypatch):
 
 
 @pytest.mark.parametrize('provider', ['openai', 'anthropic', 'google'])
-def test_missing_credentials(monkeypatch, provider):
-    for key in ('OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GOOGLE_API_KEY', 'GEMINI_API_KEY', 'OPENAI_BASE_URL'):
-        monkeypatch.delenv(key, raising=False)
-    monkeypatch.setenv('no_proxy', '*')
+def test_missing_credentials(provider):
     with pytest.raises(ClientError, match='API key'):
         PydanticAIClient('example', provider=provider)

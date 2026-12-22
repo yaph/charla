@@ -71,7 +71,7 @@ qa = [
   "hatch check code",
   "hatch check fmt",
   "type_check",
-  "hatch test --python 3.14 --cover --randomize --parallel --retries 2 --retry-delay 1",
+  "hatch test --python 3.14 --cover --randomize --parallel",
 ]
 release = [
   "bin/add_help_to_readme.py",

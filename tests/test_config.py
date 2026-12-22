@@ -7,9 +7,7 @@ from charla import config
 from charla.cli import main
 
 
-def test_mutable_settings_are_isolated(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(config, 'path_settings', tmp_path / 'settings.json')
+def test_mutable_settings_are_isolated():
     first, _ = config.resolve_settings({})
     first['tools'].append('calculate')
     first['mcp_servers']['test'] = {}
@@ -21,10 +19,8 @@ def test_mutable_settings_are_isolated(tmp_path, monkeypatch):
     assert supplied['mcp_servers']['user']['args'] == ['script.py']
 
 
-def test_settings_precedence(tmp_path, monkeypatch, capsys):
-    monkeypatch.chdir(tmp_path)
-    global_file = tmp_path / 'settings.json'
-    monkeypatch.setattr(config, 'path_settings', global_file)
+def test_settings_precedence(capsys):
+    global_file = config.path_settings
     global_file.write_text(json.dumps({'model': 'global', 'stream': True, 'multiline': True}))
     Path('.charla.json').write_text(json.dumps({'model': 'user', 'stream': False, 'tools': ['calculate']}))
     main(['settings'])
@@ -58,8 +54,7 @@ def test_settings_precedence(tmp_path, monkeypatch, capsys):
         ('model', None),
     ],
 )
-def test_bad_settings(tmp_path, monkeypatch, capsys, key, value):
-    monkeypatch.chdir(tmp_path)
+def test_bad_settings(tmp_path, capsys, key, value):
     Path('.charla.json').write_text(json.dumps({key: value}))
     with pytest.raises(SystemExit):
         main(['settings'])
@@ -68,8 +63,7 @@ def test_bad_settings(tmp_path, monkeypatch, capsys, key, value):
     assert key in error
 
 
-def test_settings_override(tmp_path, monkeypatch, capsys):
-    monkeypatch.chdir(tmp_path)
+def test_settings_override(capsys):
     Path('.charla.json').write_text('{"message_limit":-1,"mcp_servers":false}')
     main(['--message-limit', '0', '--no-mcp', 'settings'])
     assert json.loads(capsys.readouterr().out)['message_limit'] == 0

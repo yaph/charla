@@ -38,9 +38,7 @@ def test_local_mcp_consent(monkeypatch, capsys, answer, enabled):
     assert 'secret' not in output
 
 
-def test_mcp_startup_fallback(tmp_path, monkeypatch, capsys):
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(config, 'path_settings', tmp_path / 'settings.json')
+def test_mcp_startup_fallback(monkeypatch, capsys):
     config.path_settings.write_text('{"mcp_servers":{"one":{"command":"example"}}}')
     calls = []
 
