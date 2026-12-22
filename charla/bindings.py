@@ -221,6 +221,8 @@ def build_bindings(screen):
         elif state.approval is not None and state.task is not None:
             state.task.cancel()
         elif state.mode is not Mode.CHAT:
+            if state.discovery_task is not None:
+                state.discovery_task.cancel()
             state.restore(prompt)
             state.status = 'Ready'
         elif state.task is not None:

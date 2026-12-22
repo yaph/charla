@@ -44,7 +44,7 @@ def validate_metadata(entry: dict) -> None:
         raise ValueError(message)
 
 
-def decode_history(data: dict) -> list[ModelMessage]:
+def validate_transcript(data: dict) -> None:
     if not isinstance(data, dict):
         message = 'Chat must be a JSON object'
         raise TypeError(message)
@@ -68,11 +68,15 @@ def decode_history(data: dict) -> list[ModelMessage]:
             message = 'Invalid transcript message'
             raise ValueError(message)
         validate_metadata(entry)
-    if version == 1:
-        return legacy_history(data['messages'])
-    if not isinstance(data.get('model_messages'), list):
+    if version == FORMAT_VERSION and not isinstance(data.get('model_messages'), list):
         message = 'Version 2 chat requires a model_messages list'
         raise TypeError(message)
+
+
+def decode_history(data: dict) -> list[ModelMessage]:
+    validate_transcript(data)
+    if data.get('version', 1) == 1:
+        return legacy_history(data['messages'])
     try:
         return ModelMessagesTypeAdapter.validate_python(data['model_messages'])
     except ValueError as err:

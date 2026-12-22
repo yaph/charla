@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from charla import ui
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from charla.sessions import SessionEntry
 
 
 class Mode(Enum):
@@ -38,8 +38,9 @@ class SessionState:
     location: str = ''
     status: str = ''
     follow_new: bool = False
-    session_choices: list[tuple[Path, str]] = field(default_factory=list)
-    pending_delete: Path | None = None
+    sessions: list[SessionEntry] = field(default_factory=list)
+    session_choices: list[SessionEntry] = field(default_factory=list)
+    pending_delete: SessionEntry | None = None
     task: asyncio.Task | None = None
     discovery_task: asyncio.Task | None = None
     approval_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -64,6 +65,8 @@ class SessionState:
     def restore(self, prompt) -> None:
         self.mode = Mode.CHAT
         self.pending_delete = None
+        self.sessions = []
+        self.session_choices = []
         prompt.buffer.completer = None
         prompt.buffer.reset()
         prompt.text = self.draft

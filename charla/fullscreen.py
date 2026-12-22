@@ -24,7 +24,7 @@ from charla.bindings import build_bindings
 from charla.conversation import Conversation
 from charla.models import discover_models
 from charla.render import code_blocks
-from charla.sessions import list_sessions
+from charla.sessions import filter_sessions, scan_sessions
 from charla.state import Mode, SessionState
 
 MAX_REDRAWS_PER_SECOND = 60
@@ -284,43 +284,56 @@ class Screen:
         self.state.task = self.app.create_background_task(self.submit(text, self.state.location))
 
     def accept_session(self, text):
-        if self.state.pending_delete is not None:
-            if text.strip() == 'DELETE':
-                try:
-                    self.state.pending_delete.unlink()
-                except OSError as err:
-                    self.state.status = f'Delete failed: {err}'
-                else:
-                    self.state.session_choices = list_sessions(Path(self.argv.chats_path))
-                    self.show_sessions()
+        if self.state.discovery_task is not None:
+            return
+        self.prompt.buffer.reset()
+        text = text.strip()
+        pending = self.state.pending_delete
+        self.state.pending_delete = None
+        if pending:
+            if text == 'DELETE':
+                self.state.discovery_task = self.app.create_background_task(self.session_action(pending, delete=True))
             else:
                 self.state.status = 'Deletion cancelled'
-            self.state.pending_delete = None
-            self.prompt.buffer.reset()
             return
-        if text.startswith('delete '):
-            number = text.removeprefix('delete ').strip()
-            if number.isdigit() and 0 <= int(number) - 1 < len(self.state.session_choices):
-                selected_path = self.state.session_choices[int(number) - 1][0]
-                if selected_path.resolve() == self.chat_file.resolve():
-                    self.state.status = 'Cannot delete the active session'
-                else:
-                    self.state.pending_delete = selected_path
-                    self.state.status = f'Type DELETE to confirm removal of {selected_path.name}'
-            else:
-                self.state.status = 'Invalid session number'
-            self.prompt.buffer.reset()
+        delete = text.startswith('delete ')
+        number = text.removeprefix('delete ').strip()
+        if not delete and not number.isdecimal():
+            self.show_sessions(text)
             return
-        if text.strip().isdigit():
-            index = int(text.strip()) - 1
-            if 0 <= index < len(self.state.session_choices):
-                self.app.exit(result=self.state.session_choices[index][0])
-                return
+        if (
+            not number.isdecimal()
+            or len(number) > len(str(len(self.state.session_choices)))
+            or not 1 <= int(number) <= len(self.state.session_choices)
+        ):
             self.state.status = 'Invalid session number'
+            return
+        entry = self.state.session_choices[int(number) - 1]
+        if delete:
+            if entry.active:
+                self.state.status = 'Cannot delete the active session'
+            else:
+                self.state.pending_delete = entry
+                self.state.status = f'Type DELETE to confirm removal of {entry.path.name}'
         else:
-            self.state.session_choices = list_sessions(Path(self.argv.chats_path), text.strip())
+            self.state.discovery_task = self.app.create_background_task(self.session_action(entry))
+
+    async def session_action(self, entry=None, *, delete=False):
+        try:
+            if entry is None:
+                self.state.sessions = await asyncio.to_thread(scan_sessions, Path(self.argv.chats_path), self.chat_file)
+            else:
+                await asyncio.to_thread(entry.check, delete=delete)
+                if not delete:
+                    self.app.exit(result=entry.path)
+                    return
+                self.state.sessions.remove(entry)
             self.show_sessions()
-        self.prompt.buffer.reset()
+        except (OSError, ValueError, TypeError) as err:
+            self.state.status = f'Session unavailable: {err}'
+        finally:
+            self.state.discovery_task = None
+            self.app.invalidate()
 
     def accept_model(self, text):
         try:
@@ -334,11 +347,13 @@ class Screen:
     def browse_sessions(self):
         if self.state.task is None and self.state.available():
             self.state.begin(Mode.SESSIONS, self.prompt)
-            self.state.session_choices = list_sessions(Path(self.argv.chats_path))
-            self.show_sessions()
+            self.state.status = 'Loading sessions'
+            self.approval_view.buffer.set_document(Document('Loading sessions…'), bypass_readonly=True)
+            self.state.discovery_task = self.app.create_background_task(self.session_action())
 
-    def show_sessions(self):
-        detail = '\n'.join(f'{i}: {label}' for i, (_, label) in enumerate(self.state.session_choices, 1))
+    def show_sessions(self, query=''):
+        self.state.session_choices = filter_sessions(self.state.sessions, query)
+        detail = '\n'.join(f'{i}: {entry.label}' for i, entry in enumerate(self.state.session_choices, 1))
         self.approval_view.buffer.set_document(Document(detail or 'No sessions found'), bypass_readonly=True)
         self.state.status = 'Enter session number, search text, or delete NUMBER; Ctrl+C cancels'
 
