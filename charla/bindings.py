@@ -2,7 +2,6 @@
 
 import pyperclip
 from prompt_toolkit.completion import PathCompleter
-from prompt_toolkit.document import Document
 from prompt_toolkit.filters import Condition
 from prompt_toolkit.key_binding import KeyBindings
 
@@ -67,12 +66,7 @@ def build_bindings(screen):
 
     @bindings.add('escape', 'l')
     def show_models(_event):
-        if state.task is None and state.available() and (state.discovery_task is None or state.discovery_task.done()):
-            state.mode = Mode.INSPECT
-            state.status = 'Discovering models'
-            screen.approval_view.buffer.set_document(Document('Discovering models…'), bypass_readonly=True)
-            screen.app.layout.focus(screen.approval_view)
-            state.discovery_task = screen.app.create_background_task(screen.list_models())
+        screen.open_inspector(models=True)
 
     @bindings.add('escape', 'm')
     def toggle_multiline(_event):
@@ -192,20 +186,11 @@ def build_bindings(screen):
 
     @bindings.add('escape', 'i')
     def show_tool_inspector(_event):
-        if state.task is None and (state.discovery_task is None or state.discovery_task.done()) and state.available():
-            state.mode = Mode.INSPECT
-            state.status = 'Discovering tools'
-            screen.approval_view.buffer.set_document(Document('Discovering tools…'), bypass_readonly=True)
-            screen.app.layout.focus(screen.approval_view)
-            state.discovery_task = screen.app.create_background_task(screen.inspect_tools())
+        screen.open_inspector(models=False)
 
     @bindings.add('escape', filter=Condition(lambda: state.mode is Mode.INSPECT), eager=True)
     def close_tool_inspector(_event):
-        state.mode = Mode.CHAT
-        if state.discovery_task is not None:
-            state.discovery_task.cancel()
-        screen.app.layout.focus(prompt)
-        state.status = 'Ready'
+        screen.close_inspector()
 
     @bindings.add('escape', 't')
     def toggle_tools(_event):
@@ -219,14 +204,14 @@ def build_bindings(screen):
         if state.mode is Mode.INSPECT:
             close_tool_inspector(event)
         elif state.approval is not None and state.task is not None:
-            state.task.cancel()
+            screen.cancel_task()
         elif state.mode is not Mode.CHAT:
-            if state.discovery_task is not None:
-                state.discovery_task.cancel()
+            if state.mode is Mode.SESSIONS:
+                screen.cancel_task()
             state.restore(prompt)
             state.status = 'Ready'
         elif state.task is not None:
-            state.task.cancel()
+            screen.cancel_task()
         else:
             event.app.exit()
 

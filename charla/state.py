@@ -42,7 +42,7 @@ class SessionState:
     session_choices: list[SessionEntry] = field(default_factory=list)
     pending_delete: SessionEntry | None = None
     task: asyncio.Task | None = None
-    discovery_task: asyncio.Task | None = None
+    closed: bool = False
     approval_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     approval: asyncio.Future[bool] | None = None
     approval_text: str = ''
@@ -53,7 +53,7 @@ class SessionState:
         return LABELS.get(self.mode, ui.t_prompt_ml if self.multiline else ui.t_prompt)
 
     def available(self) -> bool:
-        return self.mode is Mode.CHAT and self.approval is None
+        return not self.closed and self.mode is Mode.CHAT and self.approval is None
 
     def begin(self, mode: Mode, prompt) -> None:
         if not self.available():

@@ -34,3 +34,47 @@ def test_keyboard_smoke(tmp_path):
             assert screen.conversation.raw
 
     asyncio.run(drive())
+
+
+def test_task_cancel_before_start(tmp_path):
+    async def drive():
+        with create_pipe_input() as pipe, create_app_session(input=pipe, output=DummyOutput()):
+            screen = make_screen(tmp_path)
+            screen.prompt.text = 'hello'
+            screen.accept()
+            task = screen.state.task
+            screen.cancel_task()
+            await asyncio.gather(task, return_exceptions=True)
+            assert screen.state.task is None
+            assert not screen.messages
+            assert screen.state.status == 'Cancelled'
+
+    asyncio.run(drive())
+
+
+def test_discovery_ignores_late_results(tmp_path):
+    async def drive():
+        started = asyncio.Event()
+
+        async def late():
+            started.set()
+            try:
+                await asyncio.Future()
+            except asyncio.CancelledError:
+                return 'late results'
+
+        with create_pipe_input() as pipe, create_app_session(input=pipe, output=DummyOutput()):
+            screen = make_screen(tmp_path)
+            screen.api_client.describe_tools = late
+            screen.open_inspector(models=False)
+            await asyncio.wait_for(started.wait(), timeout=2)
+            task = screen.state.task
+            screen.open_inspector(models=True)
+            assert screen.state.task is task
+            screen.close_inspector()
+            await task
+            assert screen.state.status == 'Ready'
+            assert 'late results' not in screen.approval_view.text
+            assert screen.state.available()
+
+    asyncio.run(drive())

@@ -138,8 +138,40 @@ class Screen:
             ),
         )
 
+    def start_task(self, operation, *args, **kwargs):
+        """Own one operation at a time, including cancellation before the first await."""
+        if self.state.closed or self.state.task is not None:
+            return
+        task = self.app.create_background_task(operation(*args, **kwargs))
+        self.state.task = task
+        task.add_done_callback(self.task_finished)
+
+    def task_finished(self, task):
+        if self.state.task is task:
+            self.state.task = None
+            if not self.state.closed:
+                self.app.invalidate()
+
+    def cancel_task(self):
+        if self.state.task is not None:
+            self.state.task.cancel()
+            self.state.status = 'Cancelled'
+
+    async def close(self):
+        self.state.closed = True
+        if self.state.approval is not None:
+            self.state.approval.cancel()
+        task = self.state.task
+        if task is not None:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            self.state.task = None
+        self.state.approved_calls.clear()
+
     async def approve_tool(self, name: str, argument: str) -> bool:
         async with self.state.approval_lock:
+            if self.state.closed:
+                return False
             if (name, argument) in self.state.approved_calls:
                 return True
             self.state.approval_call = (name, argument)
@@ -157,8 +189,9 @@ class Screen:
                 self.state.approval = None
                 self.state.approval_call = None
                 self.state.approval_text = ''
-                self.app.layout.focus(self.prompt)
-                self.app.invalidate()
+                if not self.state.closed:
+                    self.app.layout.focus(self.prompt)
+                    self.app.invalidate()
 
     def usage_text(self):
         usage = next((message['usage'] for message in reversed(self.messages) if 'usage' in message), None)
@@ -171,6 +204,7 @@ class Screen:
         return f'{self.api_client.provider}:{self.api_client.model} | {self.state.status or "Ready"}{attachment} | Follow: {"on" if self.conversation.follow else "off"} | {"Raw" if self.conversation.raw else "Markdown"}'
 
     async def submit(self, text, source):
+        owner = asyncio.current_task()
         initial_length = len(self.messages)
         self.conversation.tool_activity.clear()
         try:
@@ -197,10 +231,14 @@ class Screen:
             self.app.invalidate()
 
             def chunk(value):
+                if self.state.closed or self.state.task is not owner or owner.cancelling():
+                    return
                 response['text'] += value
                 self.app.invalidate()
 
             def tool_event(kind, preview):
+                if self.state.closed or self.state.task is not owner or owner.cancelling():
+                    return
                 self.conversation.tool_activity.append(f'Tool {kind}: {preview}')
                 self.state.status = 'Running tool' if kind == 'call' else 'Waiting for model'
                 self.app.invalidate()
@@ -212,6 +250,8 @@ class Screen:
                 attachment_name=name,
                 on_tool=tool_event if self.api_client.has_tools else None,
             )
+            if self.state.closed:
+                return
             response.update(self.api_client.message_history[-1])
             self.state.location = ''
             self.state.status = 'Ready'
@@ -232,8 +272,6 @@ class Screen:
         finally:
             self.conversation.streaming = False
             self.conversation.tool_activity.clear()
-            self.state.task = None
-            self.app.invalidate()
 
     def copy_text(self, text):
         self.app.clipboard.set_data(ClipboardData(text))
@@ -281,10 +319,10 @@ class Screen:
             self.state.restore(self.prompt)
             return
         self.state.status = 'Preparing prompt'
-        self.state.task = self.app.create_background_task(self.submit(text, self.state.location))
+        self.start_task(self.submit, text, self.state.location)
 
     def accept_session(self, text):
-        if self.state.discovery_task is not None:
+        if self.state.task is not None:
             return
         self.prompt.buffer.reset()
         text = text.strip()
@@ -292,7 +330,7 @@ class Screen:
         self.state.pending_delete = None
         if pending:
             if text == 'DELETE':
-                self.state.discovery_task = self.app.create_background_task(self.session_action(pending, delete=True))
+                self.start_task(self.session_action, pending, delete=True)
             else:
                 self.state.status = 'Deletion cancelled'
             return
@@ -316,14 +354,19 @@ class Screen:
                 self.state.pending_delete = entry
                 self.state.status = f'Type DELETE to confirm removal of {entry.path.name}'
         else:
-            self.state.discovery_task = self.app.create_background_task(self.session_action(entry))
+            self.start_task(self.session_action, entry)
 
     async def session_action(self, entry=None, *, delete=False):
         try:
             if entry is None:
-                self.state.sessions = await asyncio.to_thread(scan_sessions, Path(self.argv.chats_path), self.chat_file)
+                entries = await asyncio.to_thread(scan_sessions, Path(self.argv.chats_path), self.chat_file)
+                if self.state.closed or self.state.mode is not Mode.SESSIONS:
+                    return
+                self.state.sessions = entries
             else:
                 await asyncio.to_thread(entry.check, delete=delete)
+                if self.state.closed or self.state.mode is not Mode.SESSIONS:
+                    return
                 if not delete:
                     self.app.exit(result=entry.path)
                     return
@@ -331,9 +374,6 @@ class Screen:
             self.show_sessions()
         except (OSError, ValueError, TypeError) as err:
             self.state.status = f'Session unavailable: {err}'
-        finally:
-            self.state.discovery_task = None
-            self.app.invalidate()
 
     def accept_model(self, text):
         try:
@@ -349,7 +389,7 @@ class Screen:
             self.state.begin(Mode.SESSIONS, self.prompt)
             self.state.status = 'Loading sessions'
             self.approval_view.buffer.set_document(Document('Loading sessions…'), bypass_readonly=True)
-            self.state.discovery_task = self.app.create_background_task(self.session_action())
+            self.start_task(self.session_action)
 
     def show_sessions(self, query=''):
         self.state.session_choices = filter_sessions(self.state.sessions, query)
@@ -357,37 +397,40 @@ class Screen:
         self.approval_view.buffer.set_document(Document(detail or 'No sessions found'), bypass_readonly=True)
         self.state.status = 'Enter session number, search text, or delete NUMBER; Ctrl+C cancels'
 
-    async def list_models(self):
-        try:
-            models = await discover_models(self.api_client.provider)
-            if self.state.mode is Mode.INSPECT:
-                self.approval_view.buffer.set_document(
-                    Document('\n'.join(models) or 'No models found'), bypass_readonly=True
-                )
-                self.state.status = 'Models | Esc: close; Alt+S: select after closing'
-        except Exception as err:  # noqa: BLE001 - keep session alive
-            self.state.mode = Mode.CHAT
-            self.app.layout.focus(self.prompt)
-            self.state.status = f'Model discovery failed: {err}'
-        finally:
-            self.state.discovery_task = None
-            self.app.invalidate()
+    def open_inspector(self, *, models: bool):
+        if self.state.task is not None or not self.state.available():
+            return
+        self.state.mode = Mode.INSPECT
+        self.state.status = 'Discovering models' if models else 'Discovering tools'
+        self.approval_view.buffer.set_document(Document(self.state.status + '…'), bypass_readonly=True)
+        self.app.layout.focus(self.approval_view)
+        self.start_task(self.inspect, models=models)
 
-    async def inspect_tools(self):
+    def close_inspector(self):
+        self.cancel_task()
+        self.state.mode = Mode.CHAT
+        self.app.layout.focus(self.prompt)
+        self.state.status = 'Ready'
+
+    async def inspect(self, *, models):
         try:
-            detail = await self.api_client.describe_tools()
-            if self.state.mode is not Mode.INSPECT:
-                return
+            if models:
+                names = await discover_models(self.api_client.provider)
+                detail = '\n'.join(names) or 'No models found'
+                status = 'Models | Esc: close; Alt+S: select after closing'
+            else:
+                detail = await self.api_client.describe_tools()
+                status = 'Tool inspector | Esc: close'
+        except Exception as err:  # noqa: BLE001 - keep the terminal usable on discovery errors
+            if not self.state.closed and self.state.mode is Mode.INSPECT:
+                self.state.mode = Mode.CHAT
+                self.app.layout.focus(self.prompt)
+                kind = 'Model' if models else 'Tool'
+                self.state.status = f'{kind} discovery failed: {err}'
+            return
+        if not self.state.closed and self.state.mode is Mode.INSPECT:
             self.approval_view.buffer.set_document(Document(detail, cursor_position=0), bypass_readonly=True)
-            self.app.layout.focus(self.approval_view)
-            self.state.status = 'Tool inspector | Esc: close'
-        except Exception as err:  # noqa: BLE001 - keep the interactive session alive
-            self.state.mode = Mode.CHAT
-            self.app.layout.focus(self.prompt)
-            self.state.status = f'Tool discovery failed: {err}'
-        finally:
-            self.state.discovery_task = None
-            self.app.invalidate()
+            self.state.status = status
 
 
 async def run_fullscreen(argv, api_client, chat_file, get_content, save):
@@ -398,3 +441,4 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
             return await screen.app.run_async()
     finally:
         api_client.approve_tool = None
+        await screen.close()
