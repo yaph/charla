@@ -200,14 +200,22 @@ def wrap_prose(fragments, width, *, wrap_code=True):
         if current:
             words.append(current)
         output = []
+        spaces = []
         size = 0
         for word in words:
+            if word[0][1].isspace():
+                if output:
+                    spaces.extend(word)
+                continue
             length = sum(get_cwidth(text) for _, text in word)
-            if output and size + length > width and not all(text.isspace() for _, text in word):
+            gap = sum(get_cwidth(text) for _, text in spaces)
+            if output and size + gap + length > width:
                 rows.extend(wrap_fragments(output, width))
                 output, size = [], 0
-            if not output and all(text.isspace() for _, text in word):
-                continue
+            else:
+                output.extend(spaces)
+                size += gap
+            spaces.clear()
             output.extend(word)
             size += length
         rows.extend(wrap_fragments(output, width))

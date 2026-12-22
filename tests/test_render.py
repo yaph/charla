@@ -1,3 +1,5 @@
+import pytest
+
 from charla.fullscreen import Conversation
 from charla.render import clip_fragments, code_blocks, render_markdown, wrap_fragments, wrap_prose
 
@@ -60,3 +62,28 @@ def test_inline_code_wraps_with_prose():
 def test_wrap_fragments_without_width():
     fragments = [('bold', '界\ttext\n'), ('italic', 'next line')]
     assert wrap_fragments(fragments) == [[('bold', '界  text')], [('italic', 'next line')]]
+
+
+@pytest.mark.parametrize(
+    ('text', 'width', 'expected'),
+    [
+        ('hello world', 5, ['hello', 'world']),
+        ('hello   world  ', 5, ['hello', 'world']),
+        ('a  b', 4, ['a  b']),
+        ('a\tb', 4, ['a', 'b']),
+        ('界界 x', 4, ['界界', 'x']),
+        ('abcdef g', 3, ['abc', 'def', 'g']),
+        ('a b', 1, ['a', 'b']),
+        ('a\n\nb', 1, ['a', '', 'b']),
+        ('e\u0301 f', 1, ['e\u0301', 'f']),
+    ],
+)
+def test_prose_boundaries(text, width, expected):
+    rows = wrap_prose([('', text)], width)
+    assert [''.join(value for _, value in row) for row in rows] == expected
+
+
+def test_wrap_preserves_styles_and_literal_spaces():
+    assert wrap_prose([('bold', 'AB '), ('italic', 'cd')], 2) == [[('bold', 'AB')], [('italic', 'cd')]]
+    line = [('class:literal', '  abc  ')]
+    assert wrap_prose(line, 2, wrap_code=False) == [line]
