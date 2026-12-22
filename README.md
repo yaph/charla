@@ -54,8 +54,10 @@ charla --provider openai --model gpt-4o-mini
 export ANTHROPIC_API_KEY=...
 charla --provider anthropic --model claude-sonnet-4-5
 export GEMINI_API_KEY=...
-charla --provider google-gla --model gemini-2.5-flash
+charla --provider google --model gemini-2.5-flash
 ```
+
+Existing settings and saved conversations using `google-gla` continue to work.
 
 Model discovery and chat use the same OpenAI-compatible endpoints.
 To override an endpoint, set its environment variable to the full base URL,

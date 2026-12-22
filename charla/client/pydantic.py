@@ -82,7 +82,8 @@ class PydanticAIClient:
             if 'OPENAI_API_KEY' not in os.environ:
                 return f'openai-chat:{model}'
             return OpenAIChatModel(model, provider=OpenAIProvider(base_url=config.provider_base_url(self.provider)))
-        return f'{self.provider}:{model}'
+        name = config.PROVIDER_ALIASES.get(self.provider, self.provider)
+        return f'{name}:{model}'
 
     def select_model(self, model: str) -> None:
         try:

@@ -20,7 +20,9 @@ OLLAMA = 'ollama'
 OPENAI = 'openai'
 DEFAULT_PROVIDER = OLLAMA
 DEFAULT_MESSAGE_LIMIT = 20
-PROVIDER_NAMES = (OLLAMA, OPENAI, 'anthropic', 'google-gla')
+GOOGLE = 'google'
+PROVIDER_ALIASES = {'google-gla': GOOGLE}
+PROVIDER_NAMES = (OLLAMA, OPENAI, 'anthropic', GOOGLE)
 DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1'
 DEFAULT_OLLAMA_BASE_URL = 'http://127.0.0.1:11434/v1'
 

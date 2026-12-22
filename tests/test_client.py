@@ -196,10 +196,26 @@ def test_failed_switch(monkeypatch):
     assert client.model == 'example'
 
 
-@pytest.mark.parametrize('provider', ['openai', 'anthropic', 'google-gla'])
+@pytest.mark.parametrize('provider', ['openai', 'anthropic', 'google', 'google-gla'])
 def test_missing_credentials(monkeypatch, provider):
     for key in ('OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GOOGLE_API_KEY', 'GEMINI_API_KEY', 'OPENAI_BASE_URL'):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv('no_proxy', '*')
     with pytest.raises(ClientError, match='API key'):
         PydanticAIClient('example', provider=provider)
+
+
+@pytest.mark.parametrize('provider', ['google', 'google-gla'])
+def test_google_provider_compatibility(monkeypatch, provider):
+    models = []
+
+    def agent(name, **_kwargs):
+        models.append(name)
+        return Agent(TestModel())
+
+    monkeypatch.setattr('charla.client.pydantic.Agent', agent)
+    monkeypatch.setattr('charla.client.pydantic.infer_model', models.append)
+    client = PydanticAIClient('first', provider=provider)
+    client.select_model('second')
+    assert models == ['google:first', 'google:second']
+    assert client.serialize()['provider'] == provider
