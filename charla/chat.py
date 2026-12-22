@@ -9,10 +9,8 @@ from tempfile import NamedTemporaryFile
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-import httpx
-from html2text import html2text
-
 from charla import client, config, ui
+from charla.attachments import get_content
 from charla.client.pydantic import PydanticAIClient
 from charla.fullscreen import run_fullscreen
 from charla.history import decode_history
@@ -32,35 +30,6 @@ def get_chat_path(argv: argparse.Namespace) -> Path:
     now = datetime.strftime(datetime.now(), '%Y-%m-%d-%H-%M-%S-%f')
     slug = re.sub(r'\W', '-', argv.model)
     return chats_path / f'{now}-{slug}.json'
-
-
-def get_content(location: str) -> str:
-    """Return content of the given source or empty string.
-
-    Args:
-        location (str): The URL or file path to fetch content from.
-    """
-
-    content = ''
-
-    if location.startswith(('http://', 'https://')):
-        try:
-            resp = httpx.get(location, follow_redirects=True)
-            resp.raise_for_status()
-            content = (
-                html2text(resp.text, baseurl=location)
-                if resp.headers.get('content-type', '').split(';')[0].strip().lower() == 'text/html'
-                else resp.text
-            )
-        except httpx.HTTPError:
-            return ''
-    else:
-        try:
-            content = Path(location).expanduser().read_text()
-        except OSError, UnicodeError:
-            return ''
-
-    return content
 
 
 def run(argv: argparse.Namespace) -> None:

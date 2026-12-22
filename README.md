@@ -133,7 +133,10 @@ WebP, GIF and PDF files are sent as native binary attachments to models
 that support the respective media type. Other local files and web pages
 continue to be appended as text. Remote images are not supported yet.
 
-One attachment per prompt is supported, with a 20 MiB limit for binary attachments.
+Attach one source per prompt. Local UTF-8 text files and downloaded text
+are limited to 5 MiB each. Charla checks web responses as they arrive,
+including when the server omits the content length. Remote binary files
+are unsupported. The limit for supported local binary files is 20 MiB.
 Provider-specific limits may be lower. Binary contents are embedded in
 saved chat history, so chat files can grow and may contain sensitive
 file contents. Attachments are sent to the configured model provider

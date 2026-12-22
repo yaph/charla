@@ -7,7 +7,8 @@ from charla.cli import main
 
 
 def test_get_content_error(tmp_path):
-    assert chat.get_content(str(tmp_path / 'missing')) == ''
+    with pytest.raises(FileNotFoundError):
+        chat.get_content(str(tmp_path / 'missing'))
 
 
 def test_get_content_file(tmp_path):

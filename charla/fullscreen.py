@@ -306,9 +306,6 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
                     name = Path(source).name
                 else:
                     content = await asyncio.to_thread(get_content, source)
-                    if not content:
-                        message = 'Unable to read attachment or empty text file.'
-                        raise OSError(message)  # noqa: TRY301
                     text = text.strip() + '\n\n' + content
             messages.append({'role': 'user', 'text': api_client.transcript_prompt(text, name)})
             response = {'role': 'assistant', 'text': ''}
