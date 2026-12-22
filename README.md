@@ -188,6 +188,14 @@ Run `charla -h` for the current CLI options.
 
 ## Development
 
+With Python 3.14 and Hatch installed, run the same lint, formatting, type
+and test checks used in CI. Hatch sets up the development environment
+and reports test coverage.
+
+```console
+hatch run charla-dev:qa
+```
+
 Run the command-line interface directly from the project source without installing the package:
 
 ```console

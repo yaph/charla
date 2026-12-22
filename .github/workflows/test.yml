@@ -30,16 +30,8 @@ jobs:
     - name: Install Hatch
       run: pip install --upgrade hatch
 
-    - name: Lint and check formatting
-      run: |
-        hatch check code
-        hatch check fmt
-
-    - name: Run type checks
-      run: hatch run charla-dev:type_check
-
-    - name: Run tests
-      run: hatch test --python '3.14' --cover --randomize --parallel --retries 2 --retry-delay 1
+    - name: Run lint, formatting, type checks and tests
+      run: hatch run charla-dev:qa
 
     - name: Build wheel and source distribution
       run: hatch build --clean

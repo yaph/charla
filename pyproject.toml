@@ -52,23 +52,31 @@ path = "charla/__about__.py"
 
 [tool.hatch.envs.charla-dev]
 builder = true
-extra-dependencies = ["flake8", "ipdb", "mypy>=1.0.0", "pytest"]
+python = "3.14"
+extra-dependencies = [
+  "ipdb",
+  "mypy>=1.19",
+  "pytest>=9",
+  "types-Markdown",
+  "types-Pygments",
+  "types-pyperclip",
+]
 
 [tool.hatch.envs.charla-dev.env-vars]
 PYTHONBREAKPOINT = "ipdb.set_trace"
 
 [tool.hatch.envs.charla-dev.scripts]
-type_check = "mypy --install-types --non-interactive {args:charla tests}"
+type_check = "mypy {args:charla tests}"
 qa = [
-  "hatch run type_check",
-  "hatch test",
   "hatch check code",
-  "hatch check fmt"
+  "hatch check fmt",
+  "type_check",
+  "hatch test --python 3.14 --cover --randomize --parallel --retries 2 --retry-delay 1",
 ]
 release = [
   "bin/add_help_to_readme.py",
   "git diff",
-  "hatch run qa",
+  "qa",
   "hatch build --clean",
   "hatch publish",
   "git tag -a $(hatch version) -m \"Create version $(hatch version)\"",
@@ -78,7 +86,7 @@ release = [
   "git push"
 ]
 test_release = [
-  "hatch run qa",
+  "qa",
   "hatch build --clean"
 ]
 
