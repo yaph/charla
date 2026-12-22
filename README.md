@@ -22,7 +22,7 @@
 
 ## Installation
 
-Charla requires Python 3.11 or newer. To use Charla with models on your computer, you need a running installation of the [Ollama server](https://ollama.com/download) and at least one supported language model must be installed.
+Charla requires Python 3.14 or newer. To use Charla with models on your computer, you need a running installation of the [Ollama server](https://ollama.com/download) and at least one supported language model must be installed.
 
 Install Charla using `pipx`:
 

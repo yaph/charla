@@ -1,9 +1,12 @@
 """Saved conversation discovery."""
 
 import json
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from charla.history import decode_history
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def list_sessions(directory: Path, query: str = '') -> list[tuple[Path, str]]:

@@ -1,9 +1,12 @@
-import argparse
 import json
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from platformdirs import user_cache_dir, user_config_path, user_documents_dir
+
+if TYPE_CHECKING:
+    import argparse
 
 NAME = 'charla'
 PROVIDER_NAMES = ['ollama', 'openai', 'anthropic', 'google-gla']

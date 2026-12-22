@@ -1,8 +1,7 @@
 import asyncio
 import os
-from collections.abc import AsyncIterable, Awaitable, Callable
 from time import monotonic
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 from pydantic_ai import Agent, BinaryContent, RunContext
@@ -27,6 +26,9 @@ from charla.client import ClientError
 from charla.history import FORMAT_VERSION, decode_history, encode_history, limit_history
 from charla.mcp import build_mcp_servers
 from charla.tools import build_tools
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterable, Awaitable, Callable
 
 MAX_TOOL_PREVIEW = 1000
 DISCOVERY_TIMEOUT = 30

@@ -1,10 +1,10 @@
-import argparse
 import asyncio
 import json
 import re
 import sys
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import httpx
 from html2text import html2text
@@ -13,6 +13,9 @@ from charla import client, config, ui
 from charla.client.pydantic import PydanticAIClient
 from charla.fullscreen import run_fullscreen
 from charla.history import decode_history
+
+if TYPE_CHECKING:
+    import argparse
 
 
 def get_chat_path(argv: argparse.Namespace) -> Path:

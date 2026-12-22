@@ -6,10 +6,13 @@ import math
 import operator
 import os
 import stat
-from collections.abc import Awaitable, Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pydantic_ai import ModelRetry
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
 
 MAX_BYTES = 64 * 1024
 MAX_ENTRIES = 200

@@ -1,12 +1,14 @@
 """Configured MCP servers with explicit per-call approval."""
 
 import json
-from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from pydantic_ai import ModelRetry, RunContext
 from pydantic_ai.mcp import MCPServerStdio, MCPServerStreamableHTTP
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
 
 
 def build_mcp_servers(
