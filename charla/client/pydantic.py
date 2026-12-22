@@ -1,5 +1,4 @@
 import asyncio
-import os
 from time import monotonic
 from typing import TYPE_CHECKING, Any
 
@@ -22,6 +21,7 @@ from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.ollama import OllamaProvider
 from pydantic_ai.usage import RunUsage, UsageLimits
 
+from charla import config
 from charla.client import ClientError
 from charla.history import FORMAT_VERSION, decode_history, encode_history, limit_history
 from charla.mcp import build_mcp_servers
@@ -56,12 +56,12 @@ class PydanticAIClient:
             self.mcp_servers = build_mcp_servers(kwargs.get('mcp_servers', {}), approve)
             self.mcp_names = list(kwargs.get('mcp_servers', {}))
             self.has_tools = bool(self.tools or self.mcp_servers)
-            if provider == 'ollama':
+            if provider == config.OLLAMA:
                 self.agent = Agent(
                     OpenAIChatModel(
                         model,
                         provider=OllamaProvider(
-                            base_url=os.getenv('OLLAMA_BASE_URL', 'http://127.0.0.1:11434/v1'),
+                            base_url=config.provider_base_url(config.OLLAMA),
                         ),
                     ),
                     tools=self.tools,
@@ -73,11 +73,11 @@ class PydanticAIClient:
             raise ClientError(str(err)) from err
 
     def select_model(self, model: str) -> None:
-        if self.provider == 'ollama':
+        if self.provider == config.OLLAMA:
             self.agent.model = OpenAIChatModel(
                 model,
                 provider=OllamaProvider(
-                    base_url=os.getenv('OLLAMA_BASE_URL', 'http://127.0.0.1:11434/v1'),
+                    base_url=config.provider_base_url(config.OLLAMA),
                 ),
             )
         else:

@@ -57,9 +57,14 @@ export GEMINI_API_KEY=...
 charla --provider google-gla --model gemini-2.5-flash
 ```
 
-Ollama uses its OpenAI-compatible endpoint through Pydantic AI. Set
-`OLLAMA_BASE_URL` to override the endpoint (including the `/v1` suffix).
-The default endpoint is `http://127.0.0.1:11434/v1`.
+Model discovery and chat use the same OpenAI-compatible endpoints.
+To override an endpoint, set its environment variable to the full base URL,
+including the API version (usually `/v1`).
+
+| Provider | Environment variable | Default base URL |
+| --- | --- | --- |
+| Ollama | `OLLAMA_BASE_URL` | `http://127.0.0.1:11434/v1` |
+| OpenAI | `OPENAI_BASE_URL` | `https://api.openai.com/v1` |
 
 You can set a default model in your user settings file.
 

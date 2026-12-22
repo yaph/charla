@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -9,7 +10,12 @@ if TYPE_CHECKING:
     import argparse
 
 NAME = 'charla'
-PROVIDER_NAMES = ['ollama', 'openai', 'anthropic', 'google-gla']
+OLLAMA = 'ollama'
+OPENAI = 'openai'
+DEFAULT_PROVIDER = OLLAMA
+PROVIDER_NAMES = (OLLAMA, OPENAI, 'anthropic', 'google-gla')
+DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1'
+DEFAULT_OLLAMA_BASE_URL = 'http://127.0.0.1:11434/v1'
 
 default_settings: dict = {
     'chats_path': user_documents_dir() + f'/{NAME}/chats',
@@ -17,7 +23,7 @@ default_settings: dict = {
     'model': '',
     'multiline': False,
     'prompt_history': user_cache_dir(appname=NAME) + '/prompt-history.txt',
-    'provider': PROVIDER_NAMES[0],
+    'provider': DEFAULT_PROVIDER,
     'stream': False,
     'syntax_theme': 'default',
     'system_prompt': '',
@@ -26,6 +32,18 @@ default_settings: dict = {
     'tool_root': '',
 }
 path_settings = user_config_path(NAME).joinpath('settings.json')
+
+
+def provider_base_url(provider: str) -> str:
+    """Resolve the OpenAI-compatible endpoint when a client is created."""
+    if provider == OLLAMA:
+        base = os.getenv('OLLAMA_BASE_URL', DEFAULT_OLLAMA_BASE_URL)
+    elif provider == OPENAI:
+        base = os.getenv('OPENAI_BASE_URL', DEFAULT_OPENAI_BASE_URL)
+    else:
+        message = f'Model discovery is not supported for {provider}; specify a model manually.'
+        raise ValueError(message)
+    return base.rstrip('/')
 
 
 def load_settings(file: Path) -> dict:
