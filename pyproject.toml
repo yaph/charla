@@ -91,7 +91,7 @@ test_release = [
 ]
 
 [tool.coverage.run]
-source_pkgs = ["charla", "tests"]
+source_pkgs = ["charla"]
 branch = true
 parallel = true
 omit = [
@@ -100,9 +100,9 @@ omit = [
 
 [tool.coverage.paths]
 charla = ["charla", "*/charla/charla"]
-tests = ["tests", "*/charla/tests"]
 
 [tool.coverage.report]
+show_missing = true
 exclude_lines = [
   "no cov",
   "if __name__ == .__main__.:",
