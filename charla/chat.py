@@ -2,9 +2,11 @@ import asyncio
 import json
 import re
 import sys
+from contextlib import AsyncExitStack
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 
 import httpx
 from html2text import html2text
@@ -66,6 +68,26 @@ def run(argv: argparse.Namespace) -> None:
         argv.continue_chat = str(selected)
 
 
+def session_servers(argv: argparse.Namespace) -> dict:
+    """Ask before constructing any server from a directory-local configuration."""
+    if not argv.mcp_servers or not argv.local_mcp:
+        return argv.mcp_servers
+    source = Path(config.LOCAL_SETTINGS_FILE).absolute()
+    print(f'MCP configuration from {str(source)!a} can run commands or contact servers.')
+    for name, spec in argv.mcp_servers.items():
+        if 'command' in spec:
+            details = ascii([spec['command'], *spec.get('args', [])])
+        else:
+            url = urlsplit(spec['url'])
+            details = ascii(f'{url.scheme}://{url.netloc.rsplit("@", 1)[-1]}')
+        print(f'  {name}: {details}')
+    try:
+        answer = input('Allow these MCP servers for this session? [y/N] ')
+    except EOFError, OSError:
+        return {}
+    return argv.mcp_servers if answer.strip().lower() in ('y', 'yes') else {}
+
+
 def run_session(argv: argparse.Namespace) -> Path | None:
     """Run one chat session."""
 
@@ -97,37 +119,42 @@ def run_session(argv: argparse.Namespace) -> Path | None:
     if not (argv.model and argv.provider):
         sys.exit('Error: model or provider are not specified.')
 
-    try:
-        api_client = PydanticAIClient(
+    def create_client(servers):
+        instance = PydanticAIClient(
             argv.model,
             provider=argv.provider,
             system=system_prompt,
             message_limit=argv.message_limit,
             tools=argv.tools,
             tool_root=argv.tool_root,
-            mcp_servers=argv.mcp_servers,
+            mcp_servers=servers,
         )
-    except client.ClientError as err:
-        sys.exit(f'Error: {err}')
+        if previous_chat:
+            instance.restore(previous_chat)
+        return instance
 
-    # Prompt history used for auto completion.
-    history = Path(argv.prompt_history)
-    config.mkdir(history.parent, exist_ok=True, parents=True)
-
-    if previous_chat:
-        try:
-            api_client.restore(previous_chat)
-        except (ValueError, KeyError, TypeError) as err:
-            sys.exit(f'Error: Invalid chat file: {err}')
+    config.mkdir(Path(argv.prompt_history).parent, exist_ok=True, parents=True)
+    servers = session_servers(argv)
 
     async def session():
-        if api_client.mcp_servers:
-            async with api_client.agent:
-                return await run_fullscreen(argv, api_client, chat_file, get_content, save)
-        else:
+        async with AsyncExitStack() as stack:
+            if servers:
+                api_client = create_client(servers)
+                try:
+                    await stack.enter_async_context(api_client.agent)
+                except Exception:  # noqa: BLE001 - isolate transport and SDK startup failures
+                    print('MCP startup failed. Continuing without MCP servers.', file=sys.stderr)
+                    api_client = create_client({})
+            else:
+                api_client = create_client({})
             return await run_fullscreen(argv, api_client, chat_file, get_content, save)
 
-    return asyncio.run(session())
+    try:
+        return asyncio.run(session())
+    except client.ClientError as err:
+        sys.exit(f'Error: {err}')
+    except (ValueError, KeyError, TypeError) as err:
+        sys.exit(f'Error: Invalid chat file: {err}')
 
 
 def convert(argv: argparse.Namespace) -> None:

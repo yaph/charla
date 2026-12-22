@@ -169,7 +169,7 @@ To find the user settings file, run `charla settings --location`.
 
 Charla reads `.charla.json` automatically. Review this file before starting
 a chat in an unfamiliar directory. Configured MCP servers can start local
-commands before any tool approval.
+commands before individual tool calls are approved.
 
 The repository includes `.charla.example.json` as a starting point.
 Copy it to `.charla.json` and replace `gpt-oss` with an installed Ollama model.
@@ -231,6 +231,14 @@ Configure trusted MCP servers in your user settings JSON or .charla.json:
   }
 }
 ```
+
+Charla starts servers from your user settings automatically. If the current
+directory's `.charla.json` supplies `mcp_servers`, Charla shows the file path,
+commands and remote origins before starting them. Review the file, including
+any environment variables and headers. Type `y` or `yes` to allow startup for
+this session. Enter, refusal or unavailable input continues without MCP.
+Charla asks again when you open another session. Use `--no-mcp` to skip
+startup and the prompt. If startup fails, the chat continues without MCP.
 
 Local servers use stdio; remote servers use Streamable HTTP. Optional
 `env` and `headers` objects are supported respectively. Server names prefix
