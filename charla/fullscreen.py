@@ -31,7 +31,6 @@ from charla.models import discover_models
 from charla.render import TAB_SIZE, clip_fragments, code_blocks, render_markdown, wrap_prose
 from charla.sessions import list_sessions
 
-MAX_TOOL_PREVIEW = 1000
 DEFAULT_VIEWPORT_WIDTH = 80
 DEFAULT_VIEWPORT_HEIGHT = 20
 
@@ -328,10 +327,8 @@ async def run_fullscreen(argv, api_client, chat_file, get_content, save):
                 response['text'] += value
                 app.invalidate()
 
-            def tool_event(kind, detail):
+            def tool_event(kind, preview):
                 nonlocal status
-                # Keep the live preview bounded; full results remain in native history.
-                preview = detail[:MAX_TOOL_PREVIEW] + ('…' if len(detail) > MAX_TOOL_PREVIEW else '')
                 conversation.tool_activity.append(f'Tool {kind}: {preview}')
                 status = 'Running tool' if kind == 'call' else 'Waiting for model'
                 app.invalidate()

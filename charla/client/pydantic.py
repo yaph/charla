@@ -27,14 +27,13 @@ from charla import config
 from charla.client import ClientError
 from charla.history import FORMAT_VERSION, decode_history, encode_history, limit_history
 from charla.mcp import build_mcp_servers
-from charla.tools import build_tools
+from charla.tools import build_tools, tool_preview
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterable, Callable
 
     from charla.tools import ToolApproval
 
-MAX_TOOL_PREVIEW = 1000
 TOOL_DISCOVERY_TIMEOUT = 30
 MAX_MODEL_REQUESTS = 10
 MAX_TOOL_CALLS = 20
@@ -156,7 +155,7 @@ class PydanticAIClient:
                     kind, detail = 'result', f'{event.part.tool_name}: {event.part.content}'
                 else:
                     continue
-                preview = detail[:MAX_TOOL_PREVIEW] + ('…' if len(detail) > MAX_TOOL_PREVIEW else '')
+                preview = tool_preview(detail)
                 activity.append(f'Tool {kind}: {preview}')
                 if on_tool is not None:
                     on_tool(kind, preview)

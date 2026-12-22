@@ -13,6 +13,7 @@ from pydantic_ai import ModelRetry
 
 type ToolApproval = Callable[[str, str], Awaitable[bool]]
 
+MAX_TOOL_PREVIEW = 1000
 MAX_BYTES = 64 * 1024
 MAX_ENTRIES = 200
 MAX_EXPRESSION_LENGTH = 256
@@ -23,6 +24,13 @@ OPERATORS = {
     ast.Div: operator.truediv,
     ast.Mod: operator.mod,
 }
+
+
+def tool_preview(detail: str) -> str:
+    """Bound display text without altering the source tool call or result."""
+    if len(detail) <= MAX_TOOL_PREVIEW:
+        return detail
+    return detail[:MAX_TOOL_PREVIEW] + '…'
 
 
 def calculate(expression: str) -> float:
@@ -52,16 +60,22 @@ def calculate(expression: str) -> float:
         raise ModelRetry(str(err)) from err
 
 
+READ_FILE = 'read_file'
+LIST_DIRECTORY = 'list_directory'
+FILE_TOOLS = (READ_FILE, LIST_DIRECTORY)
+TOOL_NAMES = (calculate.__name__, *FILE_TOOLS)
+
+
 def build_tools(names, root=None, approve: ToolApproval | None = None):
     """Build only explicitly enabled tools, restricting files to a chosen root."""
     if isinstance(names, str):
         names = names.split(',')
     names = set(names or [])
-    unknown = names - {'calculate', 'read_file', 'list_directory'}
+    unknown = names.difference(TOOL_NAMES)
     if unknown:
         message = f'Unknown tools: {", ".join(sorted(unknown))}'
         raise ValueError(message)
-    if names & {'read_file', 'list_directory'} and not root:
+    if names.intersection(FILE_TOOLS) and not root:
         message = 'File tools require --tool-root'
         raise ValueError(message)
     base = Path(root).expanduser().resolve(strict=True) if root else None
@@ -121,23 +135,19 @@ def build_tools(names, root=None, approve: ToolApproval | None = None):
             target = resolve(path)
         except (OSError, ValueError, RuntimeError) as err:
             raise ModelRetry(str(err)) from err
-        if not await approve('read_file', str(target)):
+        if not await approve(READ_FILE, str(target)):
             message = 'File access denied by user.'
             raise ModelRetry(message)
         return await asyncio.to_thread(read_file, str(target.relative_to(base)))
 
     async def approved_list_directory(path: str = '.') -> list[str]:
         """List entries relative to the configured tool root."""
-        if approve is None or not await approve('list_directory', path):
+        if approve is None or not await approve(LIST_DIRECTORY, path):
             message = 'Directory access denied by user.'
             raise ModelRetry(message)
         return await asyncio.to_thread(list_directory, path)
 
-    approved_read_file.__name__ = 'read_file'
-    approved_list_directory.__name__ = 'list_directory'
-    registry = {
-        'calculate': calculate,
-        'read_file': approved_read_file,
-        'list_directory': approved_list_directory,
-    }
+    approved_read_file.__name__ = READ_FILE
+    approved_list_directory.__name__ = LIST_DIRECTORY
+    registry = {tool.__name__: tool for tool in (calculate, approved_read_file, approved_list_directory)}
     return [registry[name] for name in sorted(names)]

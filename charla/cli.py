@@ -2,6 +2,7 @@ import argparse
 
 from charla import chat, config
 from charla.__about__ import __version__
+from charla.tools import TOOL_NAMES
 
 
 def main(args=None) -> None:
@@ -18,9 +19,7 @@ def main(args=None) -> None:
     parser.add_argument('--provider', type=str, help='Name of the provider to use.')
     parser.add_argument('--message-limit', type=int, help='Maximum number of messages to use for context.')
     parser.add_argument('--multiline', action=argparse.BooleanOptionalAction, help='Use multiline mode.')
-    parser.add_argument(
-        '--tools', nargs='+', choices=['calculate', 'read_file', 'list_directory'], help='Enable read-only model tools.'
-    )
+    parser.add_argument('--tools', nargs='+', choices=TOOL_NAMES, help='Enable read-only model tools.')
     parser.add_argument('--no-tools', dest='tools', action='store_const', const=[], help='Disable model tools.')
     parser.add_argument(
         '--no-mcp', dest='mcp_servers', action='store_const', const={}, help='Disable configured MCP servers.'

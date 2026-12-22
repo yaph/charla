@@ -3,7 +3,7 @@ import asyncio
 import pytest
 from pydantic_ai import ModelRetry
 
-from charla.tools import build_tools, calculate
+from charla.tools import MAX_TOOL_PREVIEW, TOOL_NAMES, build_tools, calculate, tool_preview
 
 
 def test_calculate():
@@ -73,3 +73,17 @@ def test_read_file_contents_and_limits(tmp_path):
     path.write_bytes(b'\xff')
     with pytest.raises(ModelRetry):
         asyncio.run(read('text.txt'))
+
+
+def test_tool_registry(tmp_path):
+    tools = build_tools(TOOL_NAMES, tmp_path)
+    assert [tool.__name__ for tool in tools] == sorted(TOOL_NAMES)
+    with pytest.raises(ValueError, match='Unknown tools'):
+        build_tools(['unknown'])
+
+
+@pytest.mark.parametrize('length', [0, MAX_TOOL_PREVIEW - 1, MAX_TOOL_PREVIEW, MAX_TOOL_PREVIEW + 1])
+def test_preview_boundary(length):
+    detail = 'a' * length
+    expected = detail if length <= MAX_TOOL_PREVIEW else 'a' * MAX_TOOL_PREVIEW + '…'
+    assert tool_preview(detail) == expected
