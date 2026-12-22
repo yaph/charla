@@ -160,6 +160,58 @@ The context limit applies to native
 messages, retaining complete user turns even when the newest turn exceeds
 the limit. A limit of zero disables history in model requests.
 
+### Migrate conversations from Charla 3
+
+Charla 4 requires version 2 chat files for both `--continue-chat` and
+`charla convert` (Markdown export). To migrate an unversioned or version 1
+text chat, install `jq` and paste this function into Bash. It keeps the
+model, provider and transcript, including the system prompt. Charla reads
+the system prompt separately, so only user and assistant messages go into
+the model history.
+
+```bash
+migrate_chat() (
+    set -o noclobber
+    umask 077
+    result=$(jq -es '
+      if length != 1 then error("Expected one conversation") else .[0] end
+      | if ((has("version") and .version != 1) or (.messages | type) != "array")
+        then error("Expected a Charla 3 chat") else . end
+      | .version = 2
+      | .model_messages = [.messages[] |
+          if (.text | type) != "string" then error("Missing message text")
+          elif .role == "user" then
+            {kind:"request", parts:[{part_kind:"user-prompt", content:.text}]}
+          elif .role == "assistant" then
+            {kind:"response", parts:[{part_kind:"text", content:.text}]}
+          elif .role == "system" then empty
+          else error("Unknown message role") end]
+    ' < "$1") || return 1
+    printf '%s\n' "$result" > "$2"
+)
+```
+
+For one conversation, write a new file and check its Markdown export.
+
+```bash
+migrate_chat old.json new.json && charla convert new.json
+```
+
+For a directory of old chats, use the same function in the same shell.
+Replace `./old-chats` with your source directory. Originals stay in place.
+Existing output files, invalid inputs and already migrated chats are skipped
+with a diagnostic.
+
+```bash
+mkdir -p ./converted && for file in ./old-chats/*.json; do
+    [[ -f "$file" ]] || continue
+    migrate_chat "$file" "./converted/${file##*/}" || printf 'Skipped %s\n' "$file" >&2
+done
+```
+
+Review the converted files before moving them into your chats directory.
+Resume one with `charla --continue-chat new.json`.
+
 ## Settings
 
 Charla applies settings in this order, with later values taking precedence.
