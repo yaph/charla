@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from charla import config
 from charla.cli import main
 
@@ -47,3 +49,41 @@ def test_settings_precedence(tmp_path, monkeypatch, capsys):
     assert saved['model'] == 'cli'
     assert saved['stream'] is True
     assert json.loads(user.read_text())['model'] == 'user'
+
+
+@pytest.mark.parametrize(
+    ('key', 'value'),
+    [
+        ('message_limit', -1),
+        ('message_limit', True),
+        ('message_limit', '2'),
+        ('tools', ['unknown']),
+        ('tools', ['read_file']),
+        ('tool_root', 'missing'),
+        ('mcp_servers', []),
+        ('mcp_servers', {'local': {'command': ''}}),
+        ('stream', 1),
+        ('provider', ' '),
+        ('model', None),
+    ],
+)
+def test_bad_settings(tmp_path, monkeypatch, capsys, key, value):
+    monkeypatch.chdir(tmp_path)
+    Path('.charla.json').write_text(json.dumps({key: value}))
+    with pytest.raises(SystemExit):
+        main(['settings'])
+    error = capsys.readouterr().err
+    assert str(tmp_path / '.charla.json') in error
+    assert key in error
+
+
+def test_settings_override(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    Path('.charla.json').write_text('{"message_limit":-1,"mcp_servers":false}')
+    main(['--message-limit', '0', '--no-mcp', 'settings'])
+    assert json.loads(capsys.readouterr().out)['message_limit'] == 0
+    Path('.charla.json').write_text('{')
+    with pytest.raises(SystemExit):
+        main(['settings'])
+    assert '.charla.json' in capsys.readouterr().err
+    main(['settings', '--location'])

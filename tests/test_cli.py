@@ -14,5 +14,5 @@ def test_cli_help(capsys):
 def test_cli_tool_choices(monkeypatch):
     received = []
     monkeypatch.setattr('charla.chat.run', lambda argv: received.extend(argv.tools))
-    main(['--tools', *TOOL_NAMES])
+    main(['--tool-root', '.', '--tools', *TOOL_NAMES])
     assert received == list(TOOL_NAMES)

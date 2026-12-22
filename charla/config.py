@@ -7,8 +7,12 @@ from typing import TYPE_CHECKING
 
 from platformdirs import user_cache_dir, user_config_path, user_documents_dir
 
+from charla.mcp import validate_mcp_servers
+from charla.tools import FILE_TOOLS, TOOL_NAMES
+
 if TYPE_CHECKING:
     import argparse
+    from typing import Never
 
 NAME = 'charla'
 LOCAL_SETTINGS_FILE = f'.{NAME}.json'
@@ -51,16 +55,17 @@ def provider_base_url(provider: str) -> str:
 
 def load_settings(file: Path) -> dict:
     """Load settings from given JSON file and return them as a dict."""
-    if file.exists():
-        try:
-            data = json.loads(file.read_text(encoding='utf-8'))
-        except (OSError, ValueError) as err:
-            print(f'Settings could not be read. {err}')
-        else:
-            if isinstance(data, dict):
-                return data
-            print('Settings must be a JSON object')
-    return {}
+    try:
+        data = json.loads(file.read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as err:
+        message = f'Cannot read settings in {file.absolute()}: {err}'
+        raise ValueError(message) from err
+    if not isinstance(data, dict):
+        message = f'Settings in {file.absolute()} must be a JSON object.'
+        raise TypeError(message)
+    return data
 
 
 def manage(argv: argparse.Namespace) -> None:
@@ -93,9 +98,50 @@ def settings(current_settings: dict) -> dict:
     return deepcopy({key: current_settings.get(key, default) for key, default in default_settings.items()})
 
 
-def user_settings() -> dict:
-    """Return settings from user config and current directory settings files, if they exist."""
+def resolve_settings(overrides: dict) -> tuple[dict, dict]:
+    """Validate only effective settings and retain their origins for local MCP consent."""
+    values = settings({})
+    sources = {}
+    for source, layer in (
+        (str(path_settings), load_settings(path_settings)),
+        (LOCAL_SETTINGS_FILE, load_settings(Path(LOCAL_SETTINGS_FILE))),
+        ('command line', overrides),
+    ):
+        for key in values.keys() & layer.keys():
+            values[key] = layer[key]
+            sources[key] = source
 
-    settings = load_settings(path_settings)
-    settings.update(load_settings(Path(LOCAL_SETTINGS_FILE)))
-    return settings
+    def invalid(key: str, reason: str) -> Never:
+        origin = sources.get(key, 'defaults')
+        if origin == LOCAL_SETTINGS_FILE:
+            origin = str(Path(origin).absolute())
+        message = f'{origin}: {key} {reason}'
+        raise ValueError(message)
+
+    if isinstance(values['tools'], str):
+        values['tools'] = values['tools'].split(',')
+    for key, default in default_settings.items():
+        if type(values[key]) is not type(default):
+            invalid(key, f'must have type {type(default).__name__}')
+        if isinstance(default, str) and (
+            '\x00' in values[key] or ((values[key] or default) and not values[key].strip())
+        ):
+            invalid(key, 'must be a valid nonblank string')
+    if values['message_limit'] < 0:
+        invalid('message_limit', 'must be zero or greater')
+    if any(name not in TOOL_NAMES for name in values['tools']):
+        invalid('tools', f'must contain only {", ".join(TOOL_NAMES)}')
+    if set(values['tools']).intersection(FILE_TOOLS) and not values['tool_root']:
+        invalid('tools', 'requires --tool-root for file access')
+    if values['tool_root']:
+        try:
+            root = Path(values['tool_root']).expanduser()
+        except RuntimeError:
+            invalid('tool_root', 'cannot be expanded')
+        if not root.is_dir():
+            invalid('tool_root', 'must be an existing directory')
+    try:
+        validate_mcp_servers(values['mcp_servers'])
+    except (ValueError, TypeError) as err:
+        invalid('mcp_servers', str(err))
+    return values, sources

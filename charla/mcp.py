@@ -13,26 +13,10 @@ if TYPE_CHECKING:
     from charla.tools import ToolApproval
 
 
-def build_mcp_servers(
-    settings: dict,
-    approve: ToolApproval,
-) -> list[MCPServerStdio | MCPServerStreamableHTTP]:
+def validate_mcp_servers(settings: dict) -> None:
     if not isinstance(settings, dict):
         message = 'mcp_servers must be an object'
         raise TypeError(message)
-    servers: list[MCPServerStdio | MCPServerStreamableHTTP] = []
-
-    def approval_handler(server_name: str):
-        async def process(
-            _ctx: RunContext[Any], call_tool: Callable[..., Awaitable[Any]], name: str, args: dict[str, Any]
-        ) -> Any:
-            if not await approve(f'{server_name}:{name}', json.dumps(args, ensure_ascii=False)):
-                message = 'MCP tool access denied by user.'
-                raise ModelRetry(message)
-            return await call_tool(name, args)
-
-        return process
-
     for name, spec in settings.items():
         if not isinstance(name, str) or not name.isascii() or not name.replace('_', '').isalnum():
             message = 'MCP server names must contain ASCII letters, digits or underscores'
@@ -71,6 +55,27 @@ def build_mcp_servers(
             if parsed.scheme not in ('http', 'https') or not parsed.hostname:
                 message = f'MCP {name}: expected an HTTP(S) URL'
                 raise ValueError(message)
+
+
+def build_mcp_servers(
+    settings: dict,
+    approve: ToolApproval,
+) -> list[MCPServerStdio | MCPServerStreamableHTTP]:
+    validate_mcp_servers(settings)
+    servers: list[MCPServerStdio | MCPServerStreamableHTTP] = []
+
+    def approval_handler(server_name: str):
+        async def process(
+            _ctx: RunContext[Any], call_tool: Callable[..., Awaitable[Any]], name: str, args: dict[str, Any]
+        ) -> Any:
+            if not await approve(f'{server_name}:{name}', json.dumps(args, ensure_ascii=False)):
+                message = 'MCP tool access denied by user.'
+                raise ModelRetry(message)
+            return await call_tool(name, args)
+
+        return process
+
+    for name, spec in settings.items():
         handler = approval_handler(name)
         if 'command' in spec:
             servers.append(
