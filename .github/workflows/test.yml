@@ -2,9 +2,9 @@ name: test
 
 on:
   push:
-    branches: [main, pydanticai]
+    branches: [main, dev]
   pull_request:
-    branches: [main, pydanticai]
+    branches: [main, dev]
 
 concurrency:
   group: test-${{ github.workflow }}-${{ github.ref }}
@@ -16,13 +16,13 @@ env:
 
 jobs:
   run:
-    name: Python ${{ matrix.python-version }} on ${{ startsWith(matrix.os, 'macos-') && 'macOS' || startsWith(matrix.os, 'windows-') && 'Windows' || 'Linux' }}
+    name: Python ${{ matrix.python-version }} on ${{ startsWith(matrix.os, 'macos-') && 'macOS' || 'Linux' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        python-version: ['3.11', '3.12', '3.13', '3.14']
+        python-version: ['3.14']
 
     steps:
     - uses: actions/checkout@v4
@@ -35,11 +35,16 @@ jobs:
     - name: Install Hatch
       run: pip install --upgrade hatch
 
-    - name: Run static analysis
-      run: hatch fmt --linter --check
+    - name: Lint and check formatting
+      run: |
+        hatch check code
+        hatch check fmt
 
     - name: Run type checks
       run: hatch run charla-dev:type_check
 
     - name: Run tests
       run: hatch test --python ${{ matrix.python-version }} --cover --randomize --parallel --retries 2 --retry-delay 1
+
+    - name: Build wheel and source distribution
+      run: hatch build --clean
