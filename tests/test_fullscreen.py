@@ -1,4 +1,4 @@
-from charla.fullscreen import Conversation, wrap_text
+from charla.conversation import Conversation, wrap_text
 
 
 def test_wrap_text():

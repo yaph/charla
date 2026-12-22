@@ -1,6 +1,6 @@
 import pytest
 
-from charla.fullscreen import Conversation
+from charla.conversation import Conversation
 from charla.render import clip_fragments, code_blocks, render_markdown, wrap_fragments, wrap_prose
 
 

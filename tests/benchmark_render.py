@@ -3,7 +3,7 @@
 from statistics import median
 from time import perf_counter
 
-from charla.fullscreen import Conversation
+from charla.conversation import Conversation
 
 
 def measure(count: int, *, streaming: bool) -> float:
