@@ -5,7 +5,7 @@
 
 **Charla** is a terminal application for chatting with language models. Charla uses Pydantic AI for exchanging messages with model services.
 
-![preview](https://geeksta.net/img/tools/charla-chat-demo.gif)
+![preview](https://geeksta.net/img/tools/charla-screen.webp)
 
 ## Features
 
