@@ -29,13 +29,8 @@ def test_invalid_config(settings):
 
 
 @pytest.mark.parametrize('allowed', [True, False])
-def test_mcp_approval(monkeypatch, allowed):
-    captured = {}
+def test_mcp_approval(allowed):
     calls = []
-
-    def server(_command, **kwargs):
-        captured.update(kwargs)
-        return object()
 
     async def approve(name, args):
         calls.append(('approval', name, args))
@@ -45,10 +40,12 @@ def test_mcp_approval(monkeypatch, allowed):
         calls.append(('execution', name, args))
         return 'result'
 
-    monkeypatch.setattr('charla.mcp.MCPServerStdio', server)
-    build_mcp_servers({'local': {'command': 'python'}}, approve)
-    assert captured['tool_prefix'] == 'local'
-    process = captured['process_tool_call']
+    servers = build_mcp_servers(
+        {'local': {'command': 'python'}, 'remote': {'url': 'https://example.org/mcp', 'headers': {'X-Test': 'test'}}},
+        approve,
+    )
+    assert servers['remote'].client.transport.headers['X-Test'] == 'test'
+    process = servers['local'].process_tool_call
     if allowed:
         assert asyncio.run(process(None, call, 'read', {'path': 'a'})) == 'result'
         assert calls[-1] == ('execution', 'read', {'path': 'a'})

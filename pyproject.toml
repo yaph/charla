@@ -30,6 +30,7 @@ classifiers = [
 ]
 dependencies = [
   "pydantic-ai-slim[openai,anthropic,google,mcp]>=1.107.12,<2",
+  "fastmcp-slim[client]>=3.3.0,<4",
   "html2text>=2024.2.26",
   "httpx>=0.28.1",
   "markdown>=3.9",

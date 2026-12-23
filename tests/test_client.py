@@ -89,9 +89,10 @@ def test_tool_discovery(monkeypatch):
 
     monkeypatch.setattr('charla.client.pydantic.Agent', lambda _, **_kwargs: Agent(TestModel()))
     client = PydanticAIClient('example', provider='openai', tools=['calculate'])
-    monkeypatch.setattr(client, 'mcp_names', ['local', 'offline'])
     monkeypatch.setattr(
-        client, 'mcp_servers', [SimpleNamespace(list_tools=list_tools), SimpleNamespace(list_tools=unavailable)]
+        client,
+        'mcp_servers',
+        {'local': SimpleNamespace(list_tools=list_tools), 'offline': SimpleNamespace(list_tools=unavailable)},
     )
     description = asyncio.run(client.describe_tools())
     assert 'calculate' in description

@@ -55,12 +55,15 @@ class PydanticAIClient:
         try:
             self.tools = build_tools(kwargs.get('tools'), kwargs.get('tool_root'), approve)
             self.mcp_servers = build_mcp_servers(kwargs.get('mcp_servers', {}), approve)
-            self.mcp_names = list(kwargs.get('mcp_servers', {}))
             self.has_tools = bool(self.tools or self.mcp_servers)
         except (ValueError, TypeError, OSError) as err:
             raise ClientError(str(err)) from err
         try:
-            self.agent = Agent(self._build_model(model), tools=self.tools, toolsets=self.mcp_servers)
+            self.agent = Agent(
+                self._build_model(model),
+                tools=self.tools,
+                toolsets=[server.prefixed(name) for name, server in self.mcp_servers.items()],
+            )
         except Exception as err:
             raise provider_error(err) from err
 
@@ -99,7 +102,7 @@ class PydanticAIClient:
         lines.append('MCP servers:')
         if not self.mcp_servers:
             lines.append('  None configured')
-        for name, server in zip(self.mcp_names, self.mcp_servers, strict=True):
+        for name, server in self.mcp_servers.items():
             try:
                 async with asyncio.timeout(TOOL_DISCOVERY_TIMEOUT):
                     tools = await server.list_tools()

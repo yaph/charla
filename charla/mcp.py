@@ -4,8 +4,9 @@ import json
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
+from fastmcp.client.transports import StdioTransport, StreamableHttpTransport
 from pydantic_ai import ModelRetry, RunContext
-from pydantic_ai.mcp import MCPServerStdio, MCPServerStreamableHTTP
+from pydantic_ai.mcp import MCPToolset
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -60,9 +61,9 @@ def validate_mcp_servers(settings: dict) -> None:
 def build_mcp_servers(
     settings: dict,
     approve: ToolApproval,
-) -> list[MCPServerStdio | MCPServerStreamableHTTP]:
+) -> dict[str, MCPToolset]:
     validate_mcp_servers(settings)
-    servers: list[MCPServerStdio | MCPServerStreamableHTTP] = []
+    servers: dict[str, MCPToolset] = {}
 
     def approval_handler(server_name: str):
         async def process(
@@ -76,24 +77,12 @@ def build_mcp_servers(
         return process
 
     for name, spec in settings.items():
-        handler = approval_handler(name)
+        transport: StdioTransport | StreamableHttpTransport
         if 'command' in spec:
-            servers.append(
-                MCPServerStdio(
-                    spec['command'],
-                    args=spec.get('args', []),
-                    env=spec.get('env'),
-                    tool_prefix=name,
-                    process_tool_call=handler,
-                )
+            transport = StdioTransport(
+                spec['command'], args=spec.get('args', []), env=spec.get('env'), keep_alive=False
             )
         else:
-            servers.append(
-                MCPServerStreamableHTTP(
-                    spec['url'],
-                    headers=spec.get('headers'),
-                    tool_prefix=name,
-                    process_tool_call=handler,
-                )
-            )
+            transport = StreamableHttpTransport(spec['url'], headers=spec.get('headers'))
+        servers[name] = MCPToolset(transport, process_tool_call=approval_handler(name))
     return servers
