@@ -208,3 +208,20 @@ def test_tool_limits(monkeypatch, limit):
     with pytest.raises(ClientError, match='request or tool limit'):
         asyncio.run(client.generate_async('calculate'))
     assert not client.native_history
+
+
+def test_socks_proxy_initialization(monkeypatch):
+    for key in (
+        'NO_PROXY',
+        'no_proxy',
+        'ALL_PROXY',
+        'all_proxy',
+        'HTTP_PROXY',
+        'http_proxy',
+        'HTTPS_PROXY',
+        'https_proxy',
+    ):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv('ALL_PROXY', 'socks5://127.0.0.1:1080')
+    client = PydanticAIClient('example', provider='ollama')
+    assert isinstance(client.agent.model, OpenAIChatModel)
