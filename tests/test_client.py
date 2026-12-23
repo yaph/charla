@@ -194,3 +194,16 @@ def test_failed_switch(monkeypatch):
 def test_missing_credentials(provider):
     with pytest.raises(ClientError, match='API key'):
         PydanticAIClient('example', provider=provider)
+
+
+@pytest.mark.parametrize('limit', ['MAX_MODEL_REQUESTS', 'MAX_TOOL_CALLS'])
+def test_tool_limits(monkeypatch, limit):
+    async def model(_messages, _info):
+        yield {0: DeltaToolCall(name='calculate', json_args='{"expression":"2+2"}')}
+
+    monkeypatch.setattr('charla.client.pydantic.' + limit, 1)
+    client = PydanticAIClient('example', provider='ollama', tools=['calculate'])
+    client.agent.model = FunctionModel(stream_function=model)
+    with pytest.raises(ClientError, match='request or tool limit'):
+        asyncio.run(client.generate_async('calculate'))
+    assert not client.native_history

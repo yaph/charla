@@ -199,9 +199,6 @@ class PydanticAIClient:
                     usage = stream_result.usage
         except Exception as err:
             raise provider_error(err) from err
-        # Pydantic AI 1.93 exposes a method, newer releases expose a callable RunUsage.
-        if callable(usage) and not hasattr(usage, 'input_tokens'):
-            usage = usage()
         output = self.record_response(self.transcript_prompt(prompt, attachment_name), text, messages)
         self.message_history[-1]['usage'] = {
             'input_tokens': usage.input_tokens,

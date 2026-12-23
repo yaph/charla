@@ -87,3 +87,26 @@ def test_preview_boundary(length):
     detail = 'a' * length
     expected = detail if length <= MAX_TOOL_PREVIEW else 'a' * MAX_TOOL_PREVIEW + '…'
     assert tool_preview(detail) == expected
+
+
+@pytest.mark.parametrize('expression', ['1e309', '1/0', '1' * 257, 'True'])
+def test_invalid_calculation(expression):
+    with pytest.raises(ModelRetry):
+        calculate(expression)
+
+
+def test_directory_limits(tmp_path, monkeypatch):
+    async def approve(_name, _path):
+        return True
+
+    monkeypatch.setattr('charla.tools.MAX_ENTRIES', 2)
+    for name in ('a', 'b', 'c'):
+        (tmp_path / name).touch()
+    listing, read = build_tools(['list_directory', 'read_file'], tmp_path, approve)
+    result = asyncio.run(listing())
+    assert len(result) == 2
+    assert result == sorted(result)
+    with pytest.raises(ModelRetry):
+        asyncio.run(listing('..'))
+    with pytest.raises(ModelRetry, match='regular file'):
+        asyncio.run(read('.'))
