@@ -1,24 +1,22 @@
 #!/usr/bin/env python
-import io
-from contextlib import redirect_stdout, suppress
+"""Refresh the marked CLI help section without changing surrounding text."""
+
+import os
 from pathlib import Path
 
-from charla import cli
+from charla.cli import build_parser
 
 start = '<!-- START: DO NOT EDIT -->'
 end = '<!-- END: DO NOT EDIT -->'
-quote = '```'
+readme = Path('README.md')
+text = readme.read_text(encoding='utf-8')
+if text.count(start) != 1 or text.count(end) != 1 or text.index(start) > text.index(end):
+    message = 'Expected one ordered pair of CLI help markers in README.md.'
+    raise SystemExit(message)
 
-f = io.StringIO()
-with redirect_stdout(f), suppress(SystemExit):
-    cli.main(['-h'])
-help_text = f.getvalue().replace('add_help_to_readme.py', 'charla')
-
-readme_file = Path('README.md')
-readme_content = readme_file.read_text()
-
-p_start = readme_content.partition(start)[:2]
-p_end = readme_content.partition(end)[1:]
-p_all = (*p_start, f'\n{quote}text\n{help_text}\n{quote}\n', *p_end)
-
-readme_file.write_text(''.join(p_all))
+os.environ['COLUMNS'] = '80'
+os.environ['NO_COLOR'] = '1'
+help_text = build_parser().format_help()
+before, _, rest = text.partition(start)
+after = rest.partition(end)[2]
+readme.write_text(f'{before}{start}\n```text\n{help_text}```\n{end}{after}', encoding='utf-8')
