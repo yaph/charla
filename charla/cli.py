@@ -1,8 +1,14 @@
 import argparse
 
-from charla import chat, config
+from charla import config, transcript
 from charla.__about__ import __version__
-from charla.tools import TOOL_NAMES
+from charla.tool_config import TOOL_NAMES
+
+
+def run_chat(argv: argparse.Namespace) -> None:
+    from charla import chat  # noqa: PLC0415 - load the model and terminal only for chat
+
+    chat.run(argv)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -38,14 +44,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument('--stream', action=argparse.BooleanOptionalAction, help='Stream responses as plain text.')
     parser.add_argument('--system-prompt', '-sp', type=str, help='File that contains system prompt to use.')
     parser.add_argument('--version', action='version', version=f'%(prog)s {__version__}')
-    parser.set_defaults(func=chat.run)
 
+    parser.set_defaults(func=run_chat)
     subparsers = parser.add_subparsers(title='commands')
 
     # Convert command
     parser_convert = subparsers.add_parser('convert', help='Print a saved chat as Markdown.')
     parser_convert.add_argument('chatfile', type=str, help='Path to a JSON chat file.')
-    parser_convert.set_defaults(func=chat.convert)
+    parser_convert.set_defaults(func=transcript.convert)
 
     # Settings command
     parser_settings = subparsers.add_parser('settings', help='Show effective settings.')
@@ -62,13 +68,15 @@ def main(args=None) -> None:
     parser = build_parser()
     argv = parser.parse_args(args)
 
-    if argv.func is not chat.convert and not getattr(argv, 'location', False):
-        try:
-            values, sources = config.resolve_settings(vars(argv))
-        except (ValueError, TypeError) as err:
-            parser.error(str(err))
-        vars(argv).update(values)
-        argv.local_mcp = sources.get('mcp_servers') == config.LOCAL_SETTINGS_FILE
+    if argv.func is transcript.convert or getattr(argv, 'location', False):
+        argv.func(argv)
+        return
+    try:
+        values, sources = config.resolve_settings(vars(argv))
+    except (ValueError, TypeError) as err:
+        parser.error(str(err))
+    vars(argv).update(values)
+    argv.local_mcp = sources.get('mcp_servers') == config.LOCAL_SETTINGS_FILE
     argv.func(argv)
 
 

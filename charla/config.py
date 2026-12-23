@@ -7,8 +7,7 @@ from typing import TYPE_CHECKING
 
 from platformdirs import user_cache_dir, user_config_path, user_documents_dir
 
-from charla.mcp import validate_mcp_servers
-from charla.tools import FILE_TOOLS, TOOL_NAMES
+from charla.tool_config import FILE_TOOLS, TOOL_NAMES, validate_mcp_servers
 
 if TYPE_CHECKING:
     import argparse

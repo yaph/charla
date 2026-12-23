@@ -11,6 +11,8 @@ from pathlib import Path
 
 from pydantic_ai import ModelRetry
 
+from charla.tool_config import FILE_TOOLS, LIST_DIRECTORY, READ_FILE, TOOL_NAMES
+
 type ToolApproval = Callable[[str, str], Awaitable[bool]]
 
 MAX_TOOL_PREVIEW = 1000
@@ -58,12 +60,6 @@ def calculate(expression: str) -> float:
         return evaluate(ast.parse(expression, mode='eval').body)
     except (ValueError, SyntaxError, ArithmeticError, RecursionError) as err:
         raise ModelRetry(str(err)) from err
-
-
-READ_FILE = 'read_file'
-LIST_DIRECTORY = 'list_directory'
-FILE_TOOLS = (READ_FILE, LIST_DIRECTORY)
-TOOL_NAMES = (calculate.__name__, *FILE_TOOLS)
 
 
 def build_tools(names, root=None, approve: ToolApproval | None = None):

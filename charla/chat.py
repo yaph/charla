@@ -9,11 +9,11 @@ from tempfile import NamedTemporaryFile
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from charla import client, config, ui
+from charla import client, config
 from charla.attachments import get_content
 from charla.client.pydantic import PydanticAIClient
 from charla.fullscreen import run_fullscreen
-from charla.history import decode_history
+from charla.transcript import read_chat
 
 if TYPE_CHECKING:
     import argparse
@@ -58,17 +58,6 @@ def session_servers(argv: argparse.Namespace) -> dict:
     return argv.mcp_servers if answer.strip().lower() in ('y', 'yes') else {}
 
 
-def read_chat(path: Path) -> dict:
-    try:
-        data = json.loads(path.read_text(encoding='utf-8'))
-        decode_history(data)
-    except OSError as err:
-        sys.exit(f'Cannot read chat file {path}: {err.strerror}')
-    except (ValueError, KeyError, TypeError) as err:
-        sys.exit(f'Invalid chat file {path}: {err}')
-    return data
-
-
 def run_session(argv: argparse.Namespace) -> Path | None:
     """Run one chat session."""
 
@@ -107,7 +96,10 @@ def run_session(argv: argparse.Namespace) -> Path | None:
             mcp_servers=servers,
         )
         if previous_chat:
-            instance.restore(previous_chat)
+            try:
+                instance.restore(previous_chat)
+            except (ValueError, KeyError, TypeError) as err:
+                sys.exit(f'Invalid chat file {chat_file}: {err}')
         return instance
 
     config.mkdir(Path(argv.prompt_history).parent, exist_ok=True, parents=True)
@@ -130,21 +122,6 @@ def run_session(argv: argparse.Namespace) -> Path | None:
         return asyncio.run(session())
     except client.ClientError as err:
         sys.exit(f'Error: {err}')
-
-
-def convert(argv: argparse.Namespace) -> None:
-    """Convert chat file to markdown."""
-
-    data = read_chat(Path(argv.chatfile))
-    for msg in data['messages']:
-        text = msg['text']
-        match msg['role']:
-            case 'user':
-                print(f'{ui.t_prompt}{text}\n')
-            case 'assistant':
-                print(f'{ui.t_response}\n\n{text}\n')
-            case 'system':
-                print(f'{ui.t_system}\n\n{text}')
 
 
 def save(chat_file: Path, api_client: PydanticAIClient) -> None:

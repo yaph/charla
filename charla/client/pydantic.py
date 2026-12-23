@@ -23,9 +23,9 @@ from pydantic_ai.usage import RunUsage, UsageLimits
 
 from charla import config
 from charla.client import ClientError, provider_error
-from charla.history import FORMAT_VERSION, decode_history, encode_history, limit_history
-from charla.mcp import build_mcp_servers
+from charla.history import decode_history, encode_history, limit_history
 from charla.tools import build_tools, tool_preview
+from charla.transcript import FORMAT_VERSION
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterable, Callable
@@ -54,7 +54,11 @@ class PydanticAIClient:
 
         try:
             self.tools = build_tools(kwargs.get('tools'), kwargs.get('tool_root'), approve)
-            self.mcp_servers = build_mcp_servers(kwargs.get('mcp_servers', {}), approve)
+            self.mcp_servers = {}
+            if servers := kwargs.get('mcp_servers'):
+                from charla.mcp import build_mcp_servers  # noqa: PLC0415 - optional MCP runtime
+
+                self.mcp_servers = build_mcp_servers(servers, approve)
             self.has_tools = bool(self.tools or self.mcp_servers)
         except (ValueError, TypeError, OSError) as err:
             raise ClientError(str(err)) from err

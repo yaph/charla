@@ -4,7 +4,8 @@ import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from charla.history import decode_history, validate_transcript
+from charla.history import decode_history
+from charla.transcript import validate_transcript
 
 if TYPE_CHECKING:
     from pathlib import Path
