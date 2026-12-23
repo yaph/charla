@@ -96,3 +96,57 @@ def test_save_and_convert(tmp_path, capsys, monkeypatch):
     assert 'new' not in path.read_text()
     assert client.serialize()['messages'][-1]['text'] == 'new'
     assert list(tmp_path.iterdir()) == [path]
+
+
+def test_empty_chat_exits_silently(monkeypatch, capsys, tmp_path):
+    async def empty(*_args):
+        pass
+
+    monkeypatch.setattr(chat, 'run_fullscreen', empty)
+    main(['-m', 'test'])
+    assert not list((tmp_path / 'chats').glob('*.json'))
+    assert capsys.readouterr().out == ''
+
+
+@pytest.mark.parametrize('name', ['saved chat.json', 'saved\nchat.json'])
+def test_switch_only_reports_final_chat(monkeypatch, capsys, tmp_path, name):
+    target = tmp_path / name
+    target.write_text('{"version":2,"model":"test","messages":[],"model_messages":[]}')
+
+    async def switch(_argv, client, path, _read, save):
+        if path != target:
+            save(path, client)
+            return target
+        return None
+
+    monkeypatch.setattr(chat, 'run_fullscreen', switch)
+    main(['-m', 'test'])
+    expected = str(target) if name.isprintable() else repr(str(target))
+    assert capsys.readouterr().out == f'Chat saved to {expected}\n'
+
+
+@pytest.mark.parametrize('retry', [False, True])
+def test_last_save_controls_exit_message(monkeypatch, capsys, tmp_path, retry):
+    path = tmp_path / 'existing.json'
+    path.write_text('{"version":2,"model":"test","messages":[],"model_messages":[]}')
+
+    def fail(_path, _client):
+        raise PermissionError
+
+    async def session(_argv, client, file, _read, save):
+        with monkeypatch.context() as patch:
+            patch.setattr(chat, 'save', fail)
+            with pytest.raises(PermissionError):
+                save(file, client)
+        if retry:
+            save(file, client)
+
+    monkeypatch.setattr(chat, 'run_fullscreen', session)
+    main(['-c', path.name])
+    output = capsys.readouterr()
+    if retry:
+        assert output.out == f'Chat saved to {path}\n'
+        assert output.err == ''
+    else:
+        assert output.out == ''
+        assert output.err == f'Latest changes were not saved to {path}\n'

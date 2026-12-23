@@ -108,7 +108,10 @@ def test_cli_lifecycle(monkeypatch, requests_sent, capsys):
     monkeypatch.setattr(chat, 'run_fullscreen', session)
     main(['-m', 'gpt-4o', '--provider', 'openai', '-sp', 'system.txt'])
     (path,) = Path('chats').glob('*.json')
+    notice = f'Chat saved to {path.absolute()}\n'
+    assert capsys.readouterr().out == notice
     main(['-c', str(path)])
+    assert capsys.readouterr().out == notice
     assert b'first' in requests_sent[1].content
     assert b'Be brief.' in requests_sent[1].content
     assert [m['text'] for m in chat.read_chat(path)['messages']] == ['Be brief.', 'first', 'reply', 'second', 'reply']

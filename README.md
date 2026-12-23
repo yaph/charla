@@ -216,10 +216,13 @@ responses are saved to chat history.
 
 ## Chat storage
 
+When you exit, Charla prints the absolute path of the active chat's JSON file.
+An empty new chat creates no file and exits silently. If the last save failed,
+Charla warns you that the latest changes were not saved.
+
 Use `charla --continue-chat FILE` to resume a chat with its saved model,
 provider and system prompt. Run `charla convert FILE > chat.md` to export
 the transcript as Markdown.
-
 
 Charla requires format version 2, retaining the readable text transcript
 in `messages` and the complete Pydantic AI history in `model_messages`.

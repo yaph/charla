@@ -105,6 +105,15 @@ def run_session(argv: argparse.Namespace) -> Path | None:
     config.mkdir(Path(argv.prompt_history).parent, exist_ok=True, parents=True)
     servers = session_servers(argv)
 
+    # An earlier save can leave a file on disk even if the latest write fails.
+    save_failed = False
+
+    def save_exchange(path: Path, api_client: PydanticAIClient) -> None:
+        nonlocal save_failed
+        save_failed = True
+        save(path, api_client)
+        save_failed = False
+
     async def session():
         async with AsyncExitStack() as stack:
             if servers:
@@ -116,12 +125,22 @@ def run_session(argv: argparse.Namespace) -> Path | None:
                     api_client = create_client({})
             else:
                 api_client = create_client({})
-            return await run_fullscreen(argv, api_client, chat_file, get_content, save)
+            return await run_fullscreen(argv, api_client, chat_file, get_content, save_exchange)
 
     try:
-        return asyncio.run(session())
+        selected = asyncio.run(session())
     except client.ClientError as err:
         sys.exit(f'Error: {err}')
+
+    if selected is None:
+        location = str(chat_file.absolute())
+        if not location.isprintable():
+            location = repr(location)
+        if save_failed:
+            print(f'Latest changes were not saved to {location}', file=sys.stderr)
+        elif chat_file.is_file():
+            print(f'Chat saved to {location}')
+    return selected
 
 
 def save(chat_file: Path, api_client: PydanticAIClient) -> None:
