@@ -6,6 +6,52 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 <!-- insertion marker -->
+## 4.0.0 - Unreleased
+
+### Breaking changes and migration
+
+- Charla now requires Python 3.14 or newer.
+- Saved chats use format version 2. Before resuming a Charla 3 conversation
+  or exporting it with `charla convert`, follow the
+  [Bash and jq migration instructions](README.md#migrate-conversations-from-charla-3).
+  Keep the original files until you have checked the converted copies.
+- If you used `OLLAMA_HOST` to select a custom server, set `OLLAMA_BASE_URL`
+  to its OpenAI-compatible base URL, including the `/v1` path.
+- Remove `--think` from launch commands and `think` from settings.
+  For Gemini, use `google` as the provider name in place of `google-gla`.
+- `--message-limit` counts native model messages, including tool exchanges.
+  Charla retains the latest complete turn even if it exceeds the limit.
+  Set the limit to zero to omit prior turns from model requests.
+
+### Added
+
+- Chat with OpenAI, Anthropic and Google Gemini through Pydantic AI.
+  Ollama remains the default provider.
+- Stream replies, cancel generation, search conversations, browse saved
+  sessions and switch models in the full-screen terminal interface.
+- Attach local images and PDFs to prompts for supported models.
+- Enable arithmetic, read-only file tools and MCP servers. Review file
+  and MCP calls before execution and optionally remember exact approvals
+  for the current session.
+- View token counts, elapsed time and tool activity for completed replies.
+
+### Changed
+
+- Configuration precedence is CLI options, user configuration
+  (`.charla.json` in the current directory), global configuration
+  (`settings.json` for the account), then built-in defaults.
+  Run `charla settings` to inspect the effective values.
+- Chat and model discovery share the Ollama and OpenAI endpoint settings.
+  HTTPX now includes SOCKS proxy support.
+- Chat files retain both a readable transcript and native model history.
+  Charla saves completed exchanges with an atomic file replacement.
+
+### Fixed
+
+- Interrupted requests no longer leave partial replies in conversation history.
+- Provider errors distinguish credit and usage limits from authentication,
+  connection and rate-limit failures.
+
 ## [3.1.0](https://github.com/yaph/charla/releases/tag/3.1.0) - 2026-10-01
 
 <small>[Compare with 3.0.0](https://github.com/yaph/charla/compare/3.0.0...3.1.0)</small>
