@@ -75,8 +75,6 @@ qa = [
   "hatch test --python 3.14 --cover --randomize --parallel",
 ]
 release = [
-  "bin/add_help_to_readme.py",
-  "git diff",
   "qa",
   "hatch build --clean",
   "hatch publish",
