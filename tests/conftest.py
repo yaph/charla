@@ -31,6 +31,4 @@ def isolated_environment(tmp_path, monkeypatch):
 
 @pytest.fixture
 def reply_model(monkeypatch):
-    monkeypatch.setattr(
-        'charla.client.pydantic.Agent', lambda _, **kwargs: Agent(TestModel(custom_output_text='reply'), **kwargs)
-    )
+    monkeypatch.setattr('pydantic_ai.Agent', lambda _, **kwargs: Agent(TestModel(custom_output_text='reply'), **kwargs))

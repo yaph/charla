@@ -436,9 +436,17 @@ class Screen:
 async def run_fullscreen(argv, api_client, chat_file, get_content, save):
     screen = Screen(argv, api_client, chat_file, get_content, save)
     api_client.approve_tool = screen.approve_tool
+
+    def warm_up(buffer):
+        if screen.state.mode is Mode.CHAT and buffer.text:
+            buffer.on_text_changed -= warm_up
+            api_client.warm_up()
+
+    screen.prompt.buffer.on_text_changed += warm_up
     try:
         with patch_stdout():
             return await screen.app.run_async()
     finally:
+        await api_client.stop_warmup()
         api_client.approve_tool = None
         await screen.close()

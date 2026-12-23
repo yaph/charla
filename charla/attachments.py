@@ -1,10 +1,10 @@
 """Load local multimodal attachments for Pydantic AI."""
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import httpx
-from html2text import html2text
-from pydantic_ai import BinaryContent
+if TYPE_CHECKING:
+    from pydantic_ai import BinaryContent
 
 MEDIA_TYPES = {
     '.jpg': 'image/jpeg',
@@ -35,6 +35,8 @@ def load_attachment(location: str) -> BinaryContent | None:
     if len(data) > MAX_ATTACHMENT_BYTES:
         message = f'Attachment exceeds the {MAX_ATTACHMENT_BYTES / 1024**2:g} MiB size limit.'
         raise ValueError(message)
+    from pydantic_ai import BinaryContent  # noqa: PLC0415 - only binary attachments need the SDK
+
     return BinaryContent(data=data, media_type=media_type)
 
 
@@ -45,6 +47,8 @@ def check_size(size: int) -> None:
 
 
 def download_text(url: str) -> tuple[bytearray, str, str]:
+    import httpx  # noqa: PLC0415 - only URL attachments need HTTP
+
     data = bytearray()
     try:
         with httpx.stream('GET', url, follow_redirects=True) as response:
@@ -88,6 +92,8 @@ def get_content(location: str) -> str:
         message = 'Binary data cannot be attached as text.'
         raise ValueError(message)
     if media in ('text/html', 'application/xhtml+xml'):
+        from html2text import html2text  # noqa: PLC0415 - HTML attachments only
+
         text = html2text(text, baseurl=location)
         check_size(len(text.encode('utf-8')))
     if not text.strip():

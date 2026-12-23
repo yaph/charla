@@ -431,6 +431,7 @@ def test_terminal_failure_releases_approval(screen, monkeypatch):
         message = 'terminal lost'
         raise OSError(message)
 
+    screen.api_client.stop_warmup = AsyncMock()
     monkeypatch.setattr('charla.fullscreen.Screen', lambda *_: screen)
     monkeypatch.setattr(screen.app, 'run_async', fail)
     with pytest.raises(OSError, match='terminal lost'):
@@ -439,3 +440,18 @@ def test_terminal_failure_releases_approval(screen, monkeypatch):
     assert screen.state.closed
     assert screen.state.approval is None
     assert screen.state.task is None
+
+
+def test_first_edit_starts_sdk_warmup_once(screen, monkeypatch):
+    async def type_prompt():
+        screen.api_client.warm_up.assert_not_called()
+        screen.prompt.text = 'a'
+        screen.prompt.text = 'ab'
+        screen.api_client.warm_up.assert_called_once_with()
+
+    screen.api_client.warm_up = Mock()
+    screen.api_client.stop_warmup = AsyncMock()
+    monkeypatch.setattr('charla.fullscreen.Screen', lambda *_: screen)
+    monkeypatch.setattr(screen.app, 'run_async', type_prompt)
+    asyncio.run(run_fullscreen(screen.argv, screen.api_client, screen.chat_file, Mock(), screen.save))
+    screen.api_client.stop_warmup.assert_awaited_once()

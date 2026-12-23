@@ -4,7 +4,6 @@ import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from charla.history import decode_history
 from charla.transcript import validate_transcript
 
 if TYPE_CHECKING:
@@ -36,6 +35,8 @@ class SessionEntry:
                 raise ValueError(message)
             self.path.unlink()
         else:
+            from charla.history import decode_history  # noqa: PLC0415 - validate native history on selection
+
             decode_history(json.loads(self.path.read_text(encoding='utf-8')))
 
 

@@ -12,8 +12,12 @@ from charla.transcript import validate_transcript
 
 def decode_history(data: dict) -> list[ModelMessage]:
     validate_transcript(data)
+    return decode_messages(data['model_messages'])
+
+
+def decode_messages(messages: list) -> list[ModelMessage]:
     try:
-        return ModelMessagesTypeAdapter.validate_python(data['model_messages'])
+        return ModelMessagesTypeAdapter.validate_python(messages)
     except ValueError as err:
         message = 'Invalid native model messages'
         raise ValueError(message) from err

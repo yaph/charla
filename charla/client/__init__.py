@@ -2,9 +2,6 @@
 
 from http import HTTPStatus
 
-import httpx
-from pydantic_ai.exceptions import UsageLimitExceeded
-
 
 class ClientError(Exception):
     pass
@@ -12,6 +9,9 @@ class ClientError(Exception):
 
 def provider_error(error: Exception) -> ClientError:
     """Classify provider failures without printing response bodies, headers or URLs."""
+    import httpx  # noqa: PLC0415 - error handling only
+    from pydantic_ai.exceptions import UsageLimitExceeded  # noqa: PLC0415 - only provider errors need the SDK
+
     status = getattr(error, 'status_code', None)
     detail = str(getattr(error, 'body', None) or error).casefold()
     if isinstance(error, httpx.HTTPStatusError):

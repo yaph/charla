@@ -1,5 +1,6 @@
 import asyncio
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import httpx
 import pytest
@@ -39,9 +40,7 @@ def test_native_history_round_trip():
 
 
 def test_stream_history(monkeypatch):
-    monkeypatch.setattr(
-        'charla.client.pydantic.Agent', lambda _, **_kwargs: Agent(TestModel(custom_output_text='hello world'))
-    )
+    monkeypatch.setattr('pydantic_ai.Agent', lambda _, **_kwargs: Agent(TestModel(custom_output_text='hello world')))
     client = PydanticAIClient('example', provider='openai', message_limit=2)
     chunks = []
     assert asyncio.run(client.generate_async('hello', on_chunk=chunks.append)) == 'hello world'
@@ -64,7 +63,7 @@ def test_tool_execution(monkeypatch):
             yield {0: DeltaToolCall(name='calculate', json_args='{"expression": "2+2"}')}
 
     monkeypatch.setattr(
-        'charla.client.pydantic.Agent',
+        'pydantic_ai.Agent',
         lambda _, **kwargs: Agent(FunctionModel(stream_function=model), **kwargs),
     )
     client = PydanticAIClient('example', provider='openai', tools=['calculate'])
@@ -87,7 +86,7 @@ def test_tool_discovery(monkeypatch):
     async def unavailable():
         raise OSError
 
-    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _, **_kwargs: Agent(TestModel()))
+    monkeypatch.setattr('pydantic_ai.Agent', lambda _, **_kwargs: Agent(TestModel()))
     client = PydanticAIClient('example', provider='openai', tools=['calculate'])
     monkeypatch.setattr(
         client,
@@ -106,7 +105,7 @@ def test_failed_request_preserves_history(monkeypatch, error):
     def model(_messages, _info):
         raise error
 
-    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _, **kwargs: Agent(FunctionModel(model), **kwargs))
+    monkeypatch.setattr('pydantic_ai.Agent', lambda _, **kwargs: Agent(FunctionModel(model), **kwargs))
     client = PydanticAIClient('example', provider='openai')
     before = client.serialize()
     with pytest.raises(ClientError, match=r'Model (connection failed|request timed out)'):
@@ -118,7 +117,7 @@ def test_cancelled_request_preserves_history(monkeypatch):
     async def model(_messages, _info):
         raise asyncio.CancelledError
 
-    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _, **kwargs: Agent(FunctionModel(model), **kwargs))
+    monkeypatch.setattr('pydantic_ai.Agent', lambda _, **kwargs: Agent(FunctionModel(model), **kwargs))
     client = PydanticAIClient('example', provider='openai')
     before = client.serialize()
     with pytest.raises(asyncio.CancelledError):
@@ -173,7 +172,7 @@ def test_provider_failure(monkeypatch, status, body, expected):
     def model(_messages, _info):
         raise ModelHTTPError(status, 'example', {'error': body, 'token': 'private-value'})
 
-    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _, **kwargs: Agent(FunctionModel(model), **kwargs))
+    monkeypatch.setattr('pydantic_ai.Agent', lambda _, **kwargs: Agent(FunctionModel(model), **kwargs))
     client = PydanticAIClient('example', provider='openai')
     with pytest.raises(ClientError, match=expected) as exc:
         asyncio.run(client.generate_async('hello'))
@@ -182,7 +181,7 @@ def test_provider_failure(monkeypatch, status, body, expected):
 
 
 def test_failed_switch(monkeypatch):
-    monkeypatch.setattr('charla.client.pydantic.Agent', lambda _, **_kwargs: Agent(TestModel()))
+    monkeypatch.setattr('pydantic_ai.Agent', lambda _, **_kwargs: Agent(TestModel()))
     client = PydanticAIClient('example', provider='openai')
     old = client.agent.model
     with pytest.raises(ClientError):
@@ -225,3 +224,37 @@ def test_socks_proxy_initialization(monkeypatch):
     monkeypatch.setenv('ALL_PROXY', 'socks5://127.0.0.1:1080')
     client = PydanticAIClient('example', provider='ollama')
     assert isinstance(client.agent.model, OpenAIChatModel)
+
+
+def test_cancel_during_sdk_import_and_switch_model(monkeypatch):
+    async def drive():
+        client = PydanticAIClient('first', provider='ollama')
+        loop = asyncio.get_running_loop()
+        loading = loop.create_future()
+        start = Mock(return_value=loading)
+        with monkeypatch.context() as patch:
+            patch.setattr(loop, 'run_in_executor', start)
+            client.warm_up()
+            request = asyncio.create_task(client.generate_async('first prompt'))
+            await asyncio.sleep(0)
+            request.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await request
+            assert not loading.cancelled()
+            assert not client.message_history
+            client.select_model('second')
+            loading.set_result(None)
+            start.assert_called_once()
+        models = []
+
+        def create(model, **kwargs):
+            models.append(model.model_name)
+            return Agent(TestModel(custom_output_text='ok'), **kwargs)
+
+        monkeypatch.setattr('pydantic_ai.Agent', create)
+        assert await client.generate_async('retry') == 'ok'
+        assert await client.generate_async('again') == 'ok'
+        assert models == ['second']
+        await client.stop_warmup()
+
+    asyncio.run(drive())

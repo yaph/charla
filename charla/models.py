@@ -2,8 +2,6 @@
 
 import os
 
-import httpx
-
 from charla import config
 from charla.client import ClientError, provider_error
 
@@ -11,6 +9,8 @@ MODEL_DISCOVERY_TIMEOUT = 15
 
 
 async def discover_models(provider: str) -> list[str]:
+    import httpx  # noqa: PLC0415 - only used for discovery
+
     base = config.provider_base_url(provider)
     headers: dict[str, str] = {}
     if provider == config.OPENAI:

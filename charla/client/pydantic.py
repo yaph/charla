@@ -1,34 +1,19 @@
 import asyncio
-import os
+from importlib import import_module
 from time import monotonic
 from typing import TYPE_CHECKING, Any
 
-from pydantic_ai import Agent, BinaryContent, RunContext
-from pydantic_ai.messages import (
-    AgentStreamEvent,
-    FunctionToolCallEvent,
-    FunctionToolResultEvent,
-    ModelMessage,
-    PartDeltaEvent,
-    PartStartEvent,
-    TextPart,
-    TextPartDelta,
-    UserContent,
-)
-from pydantic_ai.models import infer_model
-from pydantic_ai.models.openai import OpenAIChatModel
-from pydantic_ai.providers.ollama import OllamaProvider
-from pydantic_ai.providers.openai import OpenAIProvider
-from pydantic_ai.usage import RunUsage, UsageLimits
-
 from charla import config
 from charla.client import ClientError, provider_error
-from charla.history import decode_history, encode_history, limit_history
-from charla.tools import build_tools, tool_preview
 from charla.transcript import FORMAT_VERSION
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterable, Callable
+
+    from pydantic_ai import Agent, BinaryContent, RunContext
+    from pydantic_ai.messages import AgentStreamEvent, ModelMessage, UserContent
+    from pydantic_ai.models.openai import OpenAIChatModel
+    from pydantic_ai.usage import RunUsage
 
     from charla.tools import ToolApproval
 
@@ -39,6 +24,9 @@ MAX_TOOL_CALLS = 20
 
 class PydanticAIClient:
     def __init__(self, model: str, *, provider: str, **kwargs):
+        if not all(isinstance(value, str) and value.strip() for value in (model, provider)):
+            message = 'Specify a valid provider and model name.'
+            raise ClientError(message)
         self.model = model
         self.system = kwargs.get('system') or ''
         self.message_history: list[dict] = []
@@ -53,7 +41,11 @@ class PydanticAIClient:
             return self.approve_tool is not None and await self.approve_tool(name, argument)
 
         try:
-            self.tools = build_tools(kwargs.get('tools'), kwargs.get('tool_root'), approve)
+            self.tools = []
+            if names := kwargs.get('tools'):
+                from charla.tools import build_tools  # noqa: PLC0415 - optional tools
+
+                self.tools = build_tools(names, kwargs.get('tool_root'), approve)
             self.mcp_servers = {}
             if servers := kwargs.get('mcp_servers'):
                 from charla.mcp import build_mcp_servers  # noqa: PLC0415 - optional MCP runtime
@@ -62,9 +54,37 @@ class PydanticAIClient:
             self.has_tools = bool(self.tools or self.mcp_servers)
         except (ValueError, TypeError, OSError) as err:
             raise ClientError(str(err)) from err
+        # Hosted providers validate credentials here. MCP needs the agent context
+        # before the terminal opens. Local chat can wait for the first prompt.
+        self._warmup: asyncio.Future | None = None
+        self._agent: Agent | None = None
+        if provider != config.OLLAMA or self.mcp_servers:
+            self._agent = self._create_agent()
+
+    def warm_up(self) -> asyncio.Future | None:
+        """Load the local SDK while the user types, without sending a request."""
+        if self._agent is None and self._warmup is None:
+            self._warmup = asyncio.get_running_loop().run_in_executor(None, import_module, 'charla.client.openai')
+        return self._warmup
+
+    async def stop_warmup(self) -> None:
+        if self._warmup is not None:
+            self._warmup.cancel()
+            await asyncio.gather(self._warmup, return_exceptions=True)
+            self._warmup = None
+
+    @property
+    def agent(self) -> Agent:
+        if self._agent is None:
+            self._agent = self._create_agent()
+        return self._agent
+
+    def _create_agent(self) -> Agent:
+        from pydantic_ai import Agent  # noqa: PLC0415 - load the SDK on demand
+
         try:
-            self.agent = Agent(
-                self._build_model(model),
+            return Agent(
+                self._build_model(self.model),
                 tools=self.tools,
                 toolsets=[server.prefixed(name) for name, server in self.mcp_servers.items()],
             )
@@ -72,30 +92,23 @@ class PydanticAIClient:
             raise provider_error(err) from err
 
     def _build_model(self, model: str) -> OpenAIChatModel | str:
-        if (
-            not isinstance(model, str)
-            or not model.strip()
-            or not isinstance(self.provider, str)
-            or not self.provider.strip()
-        ):
-            message = 'Specify a valid provider and model name.'
-            raise ValueError(message)
-        if self.provider == config.OLLAMA:
-            provider = OllamaProvider(base_url=config.provider_base_url(self.provider))
-            return OpenAIChatModel(model, provider=provider)
-        if self.provider == config.OPENAI:
-            # An explicit URL without credentials makes OpenAIProvider invent a placeholder key.
-            # Leave credential handling to the SDK in that case.
-            if 'OPENAI_API_KEY' not in os.environ:
-                return f'openai-chat:{model}'
-            return OpenAIChatModel(model, provider=OpenAIProvider(base_url=config.provider_base_url(self.provider)))
-        return f'{self.provider}:{model}'
+        if self.provider not in (config.OPENAI, config.OLLAMA):
+            return f'{self.provider}:{model}'
+        from charla.client.openai import build_model  # noqa: PLC0415 - only OpenAI-compatible providers
+
+        return build_model(self.provider, model)
 
     def select_model(self, model: str) -> None:
-        try:
-            self.agent.model = infer_model(self._build_model(model))
-        except Exception as err:
-            raise provider_error(err) from err
+        if not isinstance(model, str) or not model.strip():
+            message = 'Specify a valid model name.'
+            raise ClientError(message)
+        if self._agent is not None:
+            from pydantic_ai.models import infer_model  # noqa: PLC0415
+
+            try:
+                self._agent.model = infer_model(self._build_model(model))
+            except Exception as err:
+                raise provider_error(err) from err
         self.model = model
 
     async def describe_tools(self) -> str:
@@ -118,10 +131,15 @@ class PydanticAIClient:
         return '\n'.join(lines)
 
     def model_history(self) -> list[ModelMessage]:
+        from charla.history import limit_history  # noqa: PLC0415
+
         return limit_history(self.native_history, self.message_limit)
 
     def restore(self, data: dict) -> None:
-        self.native_history = decode_history(data)
+        """Restore native history after read_chat has validated the transcript."""
+        from charla.history import decode_messages  # noqa: PLC0415
+
+        self.native_history = decode_messages(data['model_messages'])
         self.message_history = list(data['messages'])
         self.system = next(
             (message['text'] for message in reversed(self.message_history) if message['role'] == 'system'),
@@ -129,6 +147,8 @@ class PydanticAIClient:
         )
 
     def serialize(self) -> dict:
+        from charla.history import encode_history  # noqa: PLC0415
+
         return {
             'version': FORMAT_VERSION,
             'model': self.model,
@@ -146,6 +166,24 @@ class PydanticAIClient:
         attachment_name: str = '',
         on_tool: Callable[[str, str], None] | None = None,
     ) -> str:
+        if warmup := self.warm_up():
+            # A cancelled prompt must not cancel the shared import for the next turn.
+            await asyncio.shield(warmup)
+            self._warmup = None
+        agent = self.agent
+
+        from pydantic_ai.messages import (  # noqa: PLC0415 - the agent SDK is now loaded
+            FunctionToolCallEvent,
+            FunctionToolResultEvent,
+            PartDeltaEvent,
+            PartStartEvent,
+            TextPart,
+            TextPartDelta,
+        )
+        from pydantic_ai.usage import UsageLimits  # noqa: PLC0415
+
+        from charla.tools import tool_preview  # noqa: PLC0415
+
         user_prompt: str | list[UserContent] = [prompt, attachment] if attachment is not None else prompt
         history = self.model_history()
         instructions = self.system or None
@@ -181,7 +219,7 @@ class PydanticAIClient:
 
         try:
             if on_chunk is None or self.has_tools:
-                run_result = await self.agent.run(
+                run_result = await agent.run(
                     user_prompt,
                     message_history=history,
                     instructions=instructions,
@@ -191,7 +229,7 @@ class PydanticAIClient:
                 text, messages = run_result.output, run_result.new_messages()
                 usage: RunUsage = run_result.usage
             else:
-                async with self.agent.run_stream(
+                async with agent.run_stream(
                     user_prompt,
                     message_history=history,
                     instructions=instructions,
