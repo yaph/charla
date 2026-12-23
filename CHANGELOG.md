@@ -6,51 +6,35 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 <!-- insertion marker -->
-## 4.0.0 - Unreleased
+## [4.0.0](https://github.com/yaph/charla/releases/tag/4.0.0) - 2026-12-23
 
-### Breaking changes and migration
-
-- Charla now requires Python 3.14 or newer.
-- Saved chats use format version 2. Before resuming a Charla 3 conversation
-  or exporting it with `charla convert`, follow the
-  [Bash and jq migration instructions](README.md#migrate-conversations-from-charla-3).
-  Keep the original files until you have checked the converted copies.
-- If you used `OLLAMA_HOST` to select a custom server, set `OLLAMA_BASE_URL`
-  to its OpenAI-compatible base URL, including the `/v1` path.
-- Remove `--think` from launch commands and `think` from settings.
-  For Gemini, use `google` as the provider name in place of `google-gla`.
-- `--message-limit` counts native model messages, including tool exchanges.
-  Charla retains the latest complete turn even if it exceeds the limit.
-  Set the limit to zero to omit prior turns from model requests.
+<small>[Compare with 3.1.0](https://github.com/yaph/charla/compare/3.1.0...4.0.0)</small>
 
 ### Added
 
-- Chat with OpenAI, Anthropic and Google Gemini through Pydantic AI.
-  Ollama remains the default provider.
-- Stream replies, cancel generation, search conversations, browse saved
-  sessions and switch models in the full-screen terminal interface.
-- Attach local images and PDFs to prompts for supported models.
-- Enable arithmetic, read-only file tools and MCP servers. Review file
-  and MCP calls before execution and optionally remember exact approvals
-  for the current session.
-- View token counts, elapsed time and tool activity for completed replies.
-
-### Changed
-
-- Configuration precedence is CLI options, user configuration
-  (`.charla.json` in the current directory), global configuration
-  (`settings.json` for the account), then built-in defaults.
-  Run `charla settings` to inspect the effective values.
-- Chat and model discovery share the Ollama and OpenAI endpoint settings.
-  HTTPX now includes SOCKS proxy support.
-- Chat files retain both a readable transcript and native model history.
-  Charla saves completed exchanges with an atomic file replacement.
+- Add saved session regression test and tidy new imports ([95f34b2](https://github.com/yaph/charla/commit/95f34b23eba790bc6bd8b3aa9026fe230a0ab5f5) by Ramiro Gómez).
+- Add saved conversation discovery and resume shortcut ([78b3189](https://github.com/yaph/charla/commit/78b3189fdbc19e54fc1b0c72901423e6888e529e) by Ramiro Gómez).
+- Add interactive model discovery and selection ([1bc0c83](https://github.com/yaph/charla/commit/1bc0c83c502bf10f9abec60e3159b9ea3fd180fc) by Ramiro Gómez).
+- Add interactive built-in and MCP tool inspector ([063e18a](https://github.com/yaph/charla/commit/063e18a60784c0e7ca79e6edf51eaa39f52c80be) by Ramiro Gómez).
+- Add scrollable tool approval and complete tool runs before recording ([8b12118](https://github.com/yaph/charla/commit/8b12118d7696c700e5dc81e4a59752ff9d5913eb) by Ramiro Gómez).
+- Address CI lint diagnostics and preserve approval checks ([f66d155](https://github.com/yaph/charla/commit/f66d155c721ae937e94e72d2df5d1661ad3abfa5) by Ramiro Gómez).
+- Add opt-in read-only Pydantic AI tools ([f14edbd](https://github.com/yaph/charla/commit/f14edbd03408efebc3691765bb86a7e98f5e6dfd) by Ramiro Gómez).
+- Add conversation search, copy, horizontal navigation and syntax themes ([249307c](https://github.com/yaph/charla/commit/249307cc99a6a379d5f4073dd1e1052d1322457c) by Ramiro Gómez).
+- Add asynchronous full-screen chat with anchored response viewport ([a1f7363](https://github.com/yaph/charla/commit/a1f7363a7c7797ceb807c2ca51019923a629aa51) by Ramiro Gómez).
+- Add optional streaming responses with native history ([8423773](https://github.com/yaph/charla/commit/84237738accabd4302cd7cc4b8ab03363372f8ce) by Ramiro Gómez).
 
 ### Fixed
 
-- Interrupted requests no longer leave partial replies in conversation history.
-- Provider errors distinguish credit and usage limits from authentication,
-  connection and rate-limit failures.
+- Fix status scope when cancelling session selection ([5669d59](https://github.com/yaph/charla/commit/5669d5924d3223e221ad4f29d8cba841ef59a0de) by Ramiro Gómez).
+- Fix linting errors ([fddec28](https://github.com/yaph/charla/commit/fddec28afe67071bf754c7ed4a9c7b31ed02556b) by Ramiro Gómez).
+- Fix agent invocation and streaming result type inference ([21ef3ad](https://github.com/yaph/charla/commit/21ef3ad35d2b85818e60b49f75becc82194feed1) by Ramiro Gómez).
+- Fix TextArea multiline initialization ([8d9eed4](https://github.com/yaph/charla/commit/8d9eed4882ba621c87ee1c61b551a3bb1c1727e9) by Ramiro Gómez).
+
+### Removed
+
+- Remove unused script ([ec18958](https://github.com/yaph/charla/commit/ec1895862340b3f6a4f385a9b719fa5cff820688) by Ramiro Gómez).
+- Remove test file ([9087335](https://github.com/yaph/charla/commit/908733592833f4535df450f431d512c873eee67b) by Ramiro Gómez).
+- Remove legacy interface and simplify async client ([b1e30a2](https://github.com/yaph/charla/commit/b1e30a21aa51c9a2ba5100a753a1a9d34bb2e557) by Ramiro Gómez).
 
 ## [3.1.0](https://github.com/yaph/charla/releases/tag/3.1.0) - 2026-10-01
 
@@ -211,4 +195,3 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Fix model check after type change ([05808ed](https://github.com/yaph/charla/commit/05808ed893711dc8353324aaaa70fb1bbf676c5e) by Ramiro Gómez).
 - Fix test ([16d8664](https://github.com/yaph/charla/commit/16d8664682a055c4ed86ee3c3a0357728b189937) by Ramiro Gómez).
 - Fix import ([74af167](https://github.com/yaph/charla/commit/74af167b51787ae2f1591629ec7007ad2489172e) by Ramiro Gómez).
-
